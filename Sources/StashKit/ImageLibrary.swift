@@ -163,6 +163,19 @@ public enum ImageLibrary {
         return url
     }
 
+    /// The image file a clip can be saved to the image folder from: an image clip's blob (a PNG,
+    /// or a GIF when the copy carried one), or a files clip holding one image file. Nil for
+    /// anything else.
+    public static func source(of clip: Clip, blobURL: URL?) -> URL? {
+        switch clip.kind {
+        case .image: return blobURL
+        case .files:
+            guard let urls = clip.fileURLs, urls.count == 1, extensions.contains(urls[0].pathExtension.lowercased()) else { return nil }
+            return urls[0]
+        case .text, .richText, .url: return nil
+        }
+    }
+
     /// The path of `url` relative to `folder`, or nil when it is not inside it.
     public static func relativePath(of url: URL, in folder: URL) -> String? {
         let root = folder.standardizedFileURL.resolvingSymlinksInPath().pathComponents

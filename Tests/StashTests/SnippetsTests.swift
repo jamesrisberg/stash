@@ -85,7 +85,10 @@ final class SnippetsTests: XCTestCase {
         XCTAssertEqual(reply["ok"] as? Bool, true)
         let rows = try XCTUnwrap(reply["snippets"] as? [[String: Any]])
         XCTAssertEqual(rows.map { $0["id"] as? String }, ["today", "quote", "sig"], "by collection, then name")
-        for row in rows { XCTAssertEqual(Set(row.keys), ["id", "name", "keyword", "collection", "preview"]) }
+        // MacHUD's search bar reads id, name, keyword, collection and preview; kind (and path for
+        // an image) are extra and ignored there.
+        for row in rows { XCTAssertEqual(Set(row.keys), ["id", "name", "keyword", "collection", "preview", "kind"]) }
+        XCTAssertEqual(Set(rows.compactMap { $0["kind"] as? String }), ["text"])
         let sig = try XCTUnwrap(rows.first { $0["id"] as? String == "sig" })
         XCTAssertEqual(sig["name"] as? String, "Signature")
         XCTAssertEqual(sig["keyword"] as? String, "sig")

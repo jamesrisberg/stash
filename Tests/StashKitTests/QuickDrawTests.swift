@@ -137,6 +137,17 @@ final class QuickDrawTests: XCTestCase {
         XCTAssertNil(ImageLibrary.relativePath(of: root.appending(path: "x.png"), in: folder))
     }
 
+    func testAClipCanBeSavedFromAnImageOrASingleImageFile() throws {
+        let blob = root.appending(path: "blob.gif")
+        let image = Clip(kind: .image, blob: "blob.gif", size: 1, contentHash: "h")
+        XCTAssertEqual(ImageLibrary.source(of: image, blobURL: blob), blob)
+        let gif = URL(filePath: "/tmp/x/cat.GIF")
+        XCTAssertEqual(ImageLibrary.source(of: Clip(kind: .files, fileURLs: [gif], size: 1, contentHash: "h"), blobURL: nil), gif)
+        XCTAssertNil(ImageLibrary.source(of: Clip(kind: .files, fileURLs: [gif, gif], size: 1, contentHash: "h"), blobURL: nil))
+        XCTAssertNil(ImageLibrary.source(of: Clip(kind: .files, fileURLs: [URL(filePath: "/tmp/a.txt")], size: 1, contentHash: "h"), blobURL: nil))
+        XCTAssertNil(ImageLibrary.source(of: Clip(kind: .text, text: "hi", size: 2, contentHash: "h"), blobURL: nil))
+    }
+
     func testCodenameSuggestions() {
         XCTAssertEqual(ImageLibrary.suggestedCodename(for: "Distracted Boyfriend.gif"), ";distractedboyfriend")
         XCTAssertEqual(ImageLibrary.suggestedCodename(for: "🙂.png"), ";image")

@@ -42,6 +42,19 @@ final class ClipReaderTests: PasteboardTestCase {
         XCTAssertEqual(p.imageSize, CGSizeCodable(width: 3, height: 2))
     }
 
+    func testAGIFIsKeptAnimatedOverItsFirstFramesPNG() throws {
+        let gif = gifData()
+        pasteboard.clearContents()
+        pasteboard.declareTypes([.png, ClipReader.gifType], owner: nil)
+        pasteboard.setData(pngData(), forType: .png)
+        pasteboard.setData(gif, forType: ClipReader.gifType)
+        let p = try XCTUnwrap(ClipReader.read(pasteboard))
+        XCTAssertEqual(p.kind, .image)
+        XCTAssertEqual(p.blobExtension, "gif")
+        XCTAssertEqual(p.blobData, gif)
+        XCTAssertEqual(p.imageSize, CGSizeCodable(width: 4, height: 4))
+    }
+
     func testTIFFIsConvertedToPNG() throws {
         let tiff = try XCTUnwrap(NSImage(data: pngData())?.tiffRepresentation)
         pasteboard.clearContents()
@@ -84,6 +97,7 @@ final class ClipReaderTests: PasteboardTestCase {
             .text("https://example.com"),
             ClipPayload(kind: .richText, text: "rich", blobData: rtf, blobExtension: "rtf"),
             ClipPayload(kind: .image, blobData: pngData(), blobExtension: "png"),
+            ClipPayload(kind: .image, blobData: gifData(), blobExtension: "gif"),
             ClipPayload(kind: .files, text: file.path, fileURLs: [file]),
         ]
         for payload in payloads {

@@ -16,6 +16,8 @@ final class SnippetsWindow: NSObject {
     private let host: NSView
     private let state: SnippetsViewState
     private var keyMonitor: Any?
+    /// Pictures for the Images tab, by file and modification date.
+    private let images = NSCache<NSString, NSImage>()
 
     init(snippets: SnippetsController, model: AppModel) {
         window = HUDPanelWindow(contentRect: CGRect(origin: .zero, size: Self.size),
@@ -26,7 +28,9 @@ final class SnippetsWindow: NSObject {
         window.minSize = NSSize(width: 560, height: 360)
         state = SnippetsViewState()
         let glass = HUDGlassView(style: Self.style)
+        let cache = images
         host = NSHostingView(rootView: SnippetsView(snippets: snippets, model: model, state: state,
+                                                    image: { url in Self.image(url, cache: cache) },
                                                     close: { [weak window] in window?.orderOut(nil) })
             .environment(\.colorScheme, .dark))
         host.translatesAutoresizingMaskIntoConstraints = false
@@ -49,8 +53,30 @@ final class SnippetsWindow: NSObject {
         }
     }
 
+    static func image(_ url: URL, cache: NSCache<NSString, NSImage>) -> NSImage? {
+        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)?.timeIntervalSince1970 ?? 0
+        let key = "\(url.path(percentEncoded: false))|\(modified)" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        guard let image = NSImage(contentsOf: url) else { return nil }
+        cache.setObject(image, forKey: key)
+        return image
+    }
+
+    /// Opens the Images tab saving `clip` ("Save to Quick Draw…").
+    func save(_ clip: Clip) {
+        state.tab = .images
+        state.pendingClip = clip
+        show()
+    }
+
+    func showImages(selecting path: String? = nil) {
+        state.tab = .images
+        if let path { state.selectedImagePath = path }
+        show()
+    }
+
     func show(selecting id: String? = nil, message: String? = nil) {
-        if let id { state.selectedID = id }
+        if let id { state.selectedID = id; state.tab = .text }
         if let message { state.message = message }
         if !window.isVisible, let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) {
             let visible = screen.visibleFrame

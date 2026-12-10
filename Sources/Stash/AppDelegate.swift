@@ -11,7 +11,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var widgets: HUDWidgetHost!
     private var snippets: SnippetsController!
     private var snippetsWindow: SnippetsWindow?
+    private var wheel: QuickDrawWheel!
     static let hotKey = HUDHotKey(key: "v", modifiers: ["control", "option"])
+    /// The quick-draw wheel: hold, point, release.
+    static let wheelHotKey = HUDHotKey(key: "m", modifiers: ["control", "option"])
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         HUDEditMenu.install(appName: "Stash")
@@ -42,7 +45,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.dismissHandler = { [weak self] in self?.panel.hide() }
         snippets = SnippetsController(model: model, driver: SystemSnippetDriver(pasteboard: model.pasteboard, watcher: model.watcher))
         snippets.willPaste = { [weak self] in if self?.panel.isShown == true { self?.panel.hide() } }
-        if demo { DemoSnippets.seed(snippets) }
+        wheel = QuickDrawWheel(snippets: snippets)
+        snippets.showWheel = { [weak self] query, open in
+            guard let wheel = self?.wheel else { return }
+            if open { wheel.open(mode: query == nil ? .click : .search, query: query) } else { wheel.close() }
+        }
+        snippets.clipLookup = { [weak self] args in
+            guard let model = self?.model else { throw HUDControlError.invalid("history unavailable") }
+            let clip: Clip
+            if let id = args["id"].flatMap(UUID.init(uuidString:)) {
+                guard let found = model.clips.first(where: { $0.id == id }) else { throw HUDControlError.invalid("no clip \(id)") }
+                clip = found
+            } else {
+                guard let n = Int(args["index"] ?? "1"), n >= 1 else { throw HUDControlError.invalid("index= must be a number from 1") }
+                guard n <= model.clips.count else { throw HUDControlError.invalid("index \(n) out of range (1-\(model.clips.count))") }
+                clip = model.clips[n - 1]
+            }
+            return (clip, model.store.blobURL(for: clip))
+        }
+        model.saveToQuickDrawHandler = { [weak self] clip in
+            self?.panel.hide()
+            self?.showSnippetsWindow().save(clip)
+        }
+        if demo {
+            DemoSnippets.seed(snippets)
+            DemoImages.seed(snippets, in: model.directory)
+        }
         control = ControlHost(model: model, panel: panel) { [weak self] clip, _ in
             self?.pasteToFrontmost(clip) ?? ["ok": false, "error": "app gone"]
         }
@@ -54,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // announcement, no clipboard watcher (it would record into the real history beside the
         // running app), no hotkey, no menu bar item.
         let snapshotting = value("--snapshot") != nil || value("--snapshot-widgets") != nil || value("--snapshot-snippets") != nil
+            || value("--snapshot-wheel") != nil || value("--snapshot-images") != nil
         if !snapshotting {
             control.start()
             model.start()
@@ -68,6 +97,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                HUDHotKeyCenter.shared.register(Self.hotKey, onPress: { [weak self] in self?.panel.toggle() }) == nil {
                 model.flash("⌃⌥V is taken by another app; use the menu bar icon", seconds: 8)
             }
+            if !AppEnvironment.noHotKeys,
+               HUDHotKeyCenter.shared.register(Self.wheelHotKey, onPress: { [weak self] in self?.wheel.hotKeyPressed() },
+                                               onRelease: { [weak self] in self?.wheel.hotKeyReleased() }) == nil {
+                model.flash("⌃⌥M is taken by another app; open Quick Draw from the menu bar icon", seconds: 8)
+            }
         }
 
         // First launch shows the panel so the user sees something happen.
@@ -80,6 +114,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let dir = value("--snapshot-widgets") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.writeWidgetSnapshots(to: URL(filePath: dir))
+                if args.contains("--snapshot-quit") { NSApp.terminate(nil) }
+            }
+        }
+
+        // `--snapshot-wheel <path.png>`: the quick-draw wheel with the favourites, the first lit;
+        // `--snapshot-wheel-query <q>` pictures a search instead. Use with `--demo`.
+        if let path = value("--snapshot-wheel") {
+            if let q = value("--snapshot-wheel-query") { wheel.open(mode: .search, query: q, present: false) } else {
+                wheel.open(mode: value("--snapshot-wheel-mode") == "hold" ? .hold : .click, present: false)
+                wheel.state.highlight = value("--snapshot-wheel-mode") == "hold" ? .item(1) : .none
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                self?.wheel.writeSnapshot(to: URL(filePath: path))
+                if args.contains("--snapshot-quit") { NSApp.terminate(nil) }
+            }
+        }
+
+        // `--snapshot-images <path.png>`: the Snippets window's Images tab, first image selected.
+        if let path = value("--snapshot-images") {
+            showSnippetsWindow().showImages(selecting: snippets.library.first?.path)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                self?.snippetsWindow?.writeSnapshot(to: URL(filePath: path))
                 if args.contains("--snapshot-quit") { NSApp.terminate(nil) }
             }
         }
@@ -191,6 +247,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         compact.tag = Tag.compact.rawValue
         menu.addItem(compact)
         menu.addItem(NSMenuItem(title: "Snippets…", action: #selector(openSnippets), keyEquivalent: ""))
+        let quickDraw = NSMenuItem(title: "Quick Draw", action: #selector(openWheel), keyEquivalent: "m")
+        quickDraw.keyEquivalentModifierMask = [.control, .option]
+        menu.addItem(quickDraw)
         menu.addItem(.separator())
         let pause = NSMenuItem(title: "Pause Recording", action: #selector(togglePause), keyEquivalent: "")
         pause.tag = Tag.pause.rawValue
@@ -240,6 +299,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         try? model.updateSettings(s)
     }
     @objc private func openSnippets() { showSnippets() }
+    @objc private func openWheel() { wheel.open(mode: .click) }
     @objc private func toggleSnippetExpansion() {
         do { try snippets.setExpansion(!model.settings.snippetExpansion) } catch {
             model.flash("Could not save: \(error.localizedDescription)", seconds: 5)
@@ -251,8 +311,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func showSnippets(selecting id: String? = nil, message: String? = nil) {
-        if snippetsWindow == nil { snippetsWindow = SnippetsWindow(snippets: snippets, model: model) }
-        snippetsWindow?.show(selecting: id, message: message)
+        showSnippetsWindow().show(selecting: id, message: message)
+    }
+
+    private func showSnippetsWindow() -> SnippetsWindow {
+        if let snippetsWindow { return snippetsWindow }
+        let window = SnippetsWindow(snippets: snippets, model: model)
+        snippetsWindow = window
+        return window
     }
 
     @objc private func grantAccessibility() {

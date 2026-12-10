@@ -156,6 +156,9 @@ struct ClipMenu: View {
         Button("Copy") { model.clickCopy(clip) }
         Button("Paste") { model.paste(clip) }
         Button(clip.pinned ? "Unpin" : "Pin") { model.togglePin(clip) }
+        if model.canSaveToQuickDraw(clip) {
+            Button("Save to Quick Draw…") { model.saveToQuickDraw(clip) }
+        }
         if clip.kind == .files, let urls = clip.fileURLs {
             Divider()
             Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting(urls) }

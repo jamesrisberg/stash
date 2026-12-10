@@ -34,8 +34,17 @@ public struct WheelGeometry: Equatable, Sendable {
         radius = max(Self.minRadius, circumference / (2 * .pi))
     }
 
+    /// Room below the ring for the hint line.
+    public static let hintRoom: CGFloat = 34
+
     /// The square window the wheel needs, its centre the wheel's.
-    public var side: CGFloat { 2 * (radius + max(Self.cell.width, Self.cell.height) / 2 + 12) }
+    public var side: CGFloat { 2 * (radius + max(Self.cell.width, Self.cell.height) / 2 + Self.hintRoom) }
+
+    /// The hint line's distance below the centre: under the ring, or under the hub when the
+    /// ring is empty.
+    public var hintOffset: CGFloat {
+        count == 0 ? Self.hubRadius + 18 : radius + Self.cell.height / 2 + 16
+    }
 
     /// Item `index`'s direction, clockwise from straight up, in radians.
     public func angle(_ index: Int) -> Double {

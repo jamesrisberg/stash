@@ -45,6 +45,11 @@ final class AppModel: ObservableObject {
     func setCompact(_ compact: Bool) { modeHandler?(compact) }
     /// Set by the app delegate: dismiss (hide) the panel.
     var dismissHandler: (() -> Void)?
+    /// "Save to Quick Draw…" on an image clip: the app opens the Snippets window to name it.
+    var saveToQuickDrawHandler: ((Clip) -> Void)?
+    func saveToQuickDraw(_ clip: Clip) { saveToQuickDrawHandler?(clip) }
+    /// Whether `clip` is an image that can be saved to the image folder.
+    func canSaveToQuickDraw(_ clip: Clip) -> Bool { ImageLibrary.source(of: clip, blobURL: store.blobURL(for: clip)) != nil }
     func dismissPanel() { dismissHandler?() }
 
     private let imageCache = NSCache<NSUUID, NSImage>()

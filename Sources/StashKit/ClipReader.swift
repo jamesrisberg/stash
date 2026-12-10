@@ -39,8 +39,8 @@ public enum ClipReader {
                                fileURLs: urls)
         }
 
-        if let gif = pasteboard.data(forType: gifType) {
-            guard gif.count <= maxBlobBytes else { return nil }
+        // A GIF too large to keep falls through to the PNG offered beside it.
+        if let gif = pasteboard.data(forType: gifType), gif.count <= maxBlobBytes {
             return ClipPayload(kind: .image, blobData: gif, blobExtension: "gif", imageSize: pixelSize(gif))
         }
 

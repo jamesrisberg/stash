@@ -31,6 +31,8 @@ public enum SnippetSearch {
         if keyword.contains(q) { return 4 }
         if name.contains(q) { return 5 }
         if s.collection.lowercased().contains(q) { return 6 }
+        // An image snippet is found by its file too.
+        if let image = s.image, image.lowercased().contains(q) { return 7 }
         return nil
     }
 
@@ -47,5 +49,50 @@ public enum SnippetSearch {
         let line = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
         guard line.count > previewLength else { return line }
         return String(line.prefix(previewLength)).trimmingCharacters(in: .whitespaces) + "…"
+    }
+}
+
+/// Keywords that get in each other's way while typed.
+public enum SnippetKeywords {
+    /// Whether typing `longer` would expand `shorter` before `longer` is finished: `shorter`
+    /// ends somewhere inside `longer` before its last character (`;cat` inside `;catdance`).
+    /// A keyword that only ends `longer` (`cat` in `;bobcat`) does not: the longer wins there.
+    public static func shadows(_ shorter: String, _ longer: String) -> Bool {
+        guard !shorter.isEmpty, shorter.count < longer.count else { return false }
+        var start = longer.startIndex
+        while let range = longer.range(of: shorter, range: start..<longer.endIndex) {
+            if range.upperBound < longer.endIndex { return true }
+            start = longer.index(after: range.lowerBound)
+        }
+        return false
+    }
+
+    /// The snippet whose keyword gets in the way of `keyword` (the same keyword, one that
+    /// expands while `keyword` is typed, or one `keyword` expands inside of), if any, leaving
+    /// out `excluding`.
+    public static func clash(_ keyword: String, in snippets: [Snippet], excluding id: String?) -> Snippet? {
+        guard !keyword.isEmpty else { return nil }
+        return snippets.first { s in
+            s.id != id && !s.keyword.isEmpty
+                && (s.keyword == keyword || shadows(s.keyword, keyword) || shadows(keyword, s.keyword))
+        }
+    }
+
+    /// The warning for `clash` against `keyword`.
+    public static func warning(_ keyword: String, clash: Snippet) -> String {
+        let name = clash.name.isEmpty ? clash.keyword : clash.name
+        if clash.keyword == keyword { return "\u{201C}\(name)\u{201D} has this keyword too." }
+        if shadows(clash.keyword, keyword) { return "Typing this pastes \u{201C}\(name)\u{201D} (\(clash.keyword)) before it is finished." }
+        return "Typing \(clash.keyword) (\u{201C}\(name)\u{201D}) pastes this before it is finished."
+    }
+}
+
+/// A path for display and settings: the home folder at its start as `~`.
+public enum HomePath {
+    public static func abbreviate(_ path: String, home: String = NSHomeDirectory()) -> String {
+        let h = home.hasSuffix("/") ? String(home.dropLast()) : home
+        if path == h { return "~" }
+        if path.hasPrefix(h + "/") { return "~" + path.dropFirst(h.count) }
+        return path
     }
 }

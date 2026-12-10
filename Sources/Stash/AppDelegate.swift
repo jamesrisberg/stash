@@ -53,8 +53,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         snippets.clipLookup = { [weak self] args in
             guard let model = self?.model else { throw HUDControlError.invalid("history unavailable") }
             let clip: Clip
-            if let id = args["id"].flatMap(UUID.init(uuidString:)) {
-                guard let found = model.clips.first(where: { $0.id == id }) else { throw HUDControlError.invalid("no clip \(id)") }
+            if let raw = args["id"] {
+                guard let id = UUID(uuidString: raw), let found = model.clips.first(where: { $0.id == id }) else {
+                    throw HUDControlError.invalid("no clip \(raw)")
+                }
                 clip = found
             } else {
                 guard let n = Int(args["index"] ?? "1"), n >= 1 else { throw HUDControlError.invalid("index= must be a number from 1") }

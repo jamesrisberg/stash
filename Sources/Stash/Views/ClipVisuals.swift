@@ -105,7 +105,7 @@ enum ClipFormat {
 }
 
 /// Drag a clip out: text as a string (links also as a URL), files as their URLs, images as
-/// PNG data plus a file promise named "Stash Image.png".
+/// their data (PNG, or GIF for a copied GIF) plus a file promise named "Stash Image.<ext>".
 enum ClipDrag {
     @MainActor
     static func provider(for clip: Clip, model: AppModel) -> NSItemProvider {
@@ -114,15 +114,18 @@ enum ClipDrag {
             if let url = clip.fileURLs?.first, let provider = NSItemProvider(contentsOf: url) { return provider }
         case .image:
             if let blob = model.store.blobURL(for: clip) {
+                let isGIF = blob.pathExtension.lowercased() == "gif"
+                let type = isGIF ? "com.compuserve.gif" : "public.png"
+                let fileName = "Stash Image." + (isGIF ? "gif" : "png")
                 let provider = NSItemProvider()
                 provider.suggestedName = "Stash Image"
-                provider.registerDataRepresentation(forTypeIdentifier: "public.png", visibility: .all) { done in
+                provider.registerDataRepresentation(forTypeIdentifier: type, visibility: .all) { done in
                     done(try? Data(contentsOf: blob), nil)
                     return nil
                 }
-                provider.registerFileRepresentation(forTypeIdentifier: "public.png", fileOptions: [], visibility: .all) { done in
+                provider.registerFileRepresentation(forTypeIdentifier: type, fileOptions: [], visibility: .all) { done in
                     let dir = FileManager.default.temporaryDirectory.appending(path: "StashDrag-\(UUID().uuidString)")
-                    let file = dir.appending(path: "Stash Image.png")
+                    let file = dir.appending(path: fileName)
                     do {
                         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                         try FileManager.default.copyItem(at: blob, to: file)

@@ -314,9 +314,7 @@ struct SnippetEditor: View {
         self.toggleFavorite = toggleFavorite
     }
 
-    private var clash: Snippet? {
-        draft.keyword.isEmpty ? nil : others.first { $0.keyword == draft.keyword }
-    }
+    private var clash: Snippet? { SnippetKeywords.clash(draft.keyword, in: others, excluding: draft.id) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -340,7 +338,7 @@ struct SnippetEditor: View {
                     .padding(.top, 14)
             }
             if let clash {
-                Label("\u{201C}\(clash.name)\u{201D} has this keyword too; the longer keyword wins when one ends the other.",
+                Label(SnippetKeywords.warning(draft.keyword, clash: clash),
                       systemImage: "exclamationmark.triangle")
                     .font(.system(size: 11)).foregroundStyle(.orange)
             }

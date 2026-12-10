@@ -1,4 +1,5 @@
 import AppKit
+import FileKit
 import HUDKit
 import StashKit
 @testable import Stash
@@ -145,6 +146,52 @@ final class QuickDrawControllerTests: XCTestCase {
         XCTAssertEqual(pasteboard.data(forType: ClipReader.gifType), Data("cat-bytes".utf8))
         XCTAssertNil(model.watcher.poll(), "Stash's own write is not recorded")
         XCTAssertEqual(call("insert", "id=file:nope.gif")["ok"] as? Bool, false)
+    }
+
+    func testSavingToAFullWheelWritesNothing() throws {
+        try model.updateSettings(try model.settings.applying(["favoriteLimit": "1"]))
+        try snippets.setFavorite("sig", true)
+        let clip = try model.store.add(ClipPayload(kind: .image, blobData: Data("png".utf8), blobExtension: "png")).clip
+        snippets.clipLookup = { [unowned self] _ in (clip, self.model.store.blobURL(for: clip)) }
+        let reply = call("save-clip", "name=Full", "favorite=1")
+        XCTAssertEqual(reply["ok"] as? Bool, false)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appending(path: "Full.png").path(percentEncoded: false)))
+        XCTAssertEqual(snippets.store.snippets.filter(\.isImage).count, 0)
+    }
+
+    func testAnUnreadableImageLeavesTheClipboardAlone() throws {
+        trusted = false
+        pasteboard.clearContents()
+        pasteboard.setString("mine", forType: .string)
+        try FileManager.default.removeItem(at: folder.appending(path: "cat.gif"))  // not rescanned: still listed
+        let reply = call("insert", "id=file:cat.gif")
+        XCTAssertEqual(reply["ok"] as? Bool, false)
+        XCTAssertEqual(pasteboard.string(forType: .string), "mine")
+
+        let system = SystemSnippetDriver(pasteboard: pasteboard, watcher: model.watcher)
+        XCTAssertNil(system.writeClipboard(.image(folder.appending(path: "cat.gif"))))
+        XCTAssertEqual(pasteboard.string(forType: .string), "mine", "the driver builds the item before clearing")
+    }
+
+    func testAStarredImageWithoutANameListsAsItsFile() throws {
+        try snippets.setFavorite("file:reactions/dog.png", true)
+        let row = (call("list", "query=dog")["snippets"] as? [[String: Any]])?.first
+        XCTAssertEqual(row?["name"] as? String, "dog")
+        XCTAssertEqual(row?["kind"] as? String, "image")
+    }
+
+    func testOnlyImageAndFolderEventsRescan() {
+        let file = FileEvent.Flags.isFile
+        XCTAssertFalse(SnippetsController.mayChangeImages([FileEvent(path: "/m/download.crdownload", flags: [file, .modified])]))
+        XCTAssertTrue(SnippetsController.mayChangeImages([FileEvent(path: "/m/cat.GIF", flags: [file, .created])]))
+        XCTAssertTrue(SnippetsController.mayChangeImages([FileEvent(path: "/m/sub", flags: [.isDirectory, .renamed])]))
+        XCTAssertTrue(SnippetsController.mayChangeImages([FileEvent(path: "/m", flags: [.mustScanSubDirs])]))
+    }
+
+    func testCodenameWarnsWhenOneFiresInsideAnother() {
+        _ = call("codename", "path=cat.gif", "keyword=;cat")
+        let reply = call("codename", "path=reactions/dog.png", "keyword=;catdance")
+        XCTAssertTrue((reply["warning"] as? String)?.contains("before it is finished") ?? false, "\(reply)")
     }
 
     func testFolderAction() throws {

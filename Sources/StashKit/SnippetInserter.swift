@@ -141,6 +141,8 @@ public final class SnippetInserter {
         let mine = generation
         pending = nil
         guard let written = driver.writeClipboard(payload) else {
+            // The driver leaves the clipboard alone when it cannot build the image; give back
+            // what was saved in case a write had begun.
             if let saved { driver.restoreClipboard(saved) }
             return .failed
         }

@@ -84,8 +84,9 @@ public enum ImageLibrary {
 
     /// What a rescan found about the image snippets.
     public struct Reconciliation: Equatable, Sendable {
-        /// Image snippets whose file moved, with their new path (and the fingerprint, filled in
-        /// for snippets that had none).
+        /// Image snippets to save again: those whose file moved (with the new path), and those
+        /// whose file is in place but changed size or had no fingerprint (with a fresh one, so a
+        /// later rename is still followed).
         public var moved: [Snippet] = []
         /// Ids of image snippets whose file is gone and was not found under another name.
         public var missing: Set<String> = []
@@ -105,11 +106,20 @@ public enum ImageLibrary {
         let byPath = Dictionary(images.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
         var claimed = Set<String>()
         var lost: [Snippet] = []
-        for snippet in snippets {
-            guard let path = snippet.image else { continue }
-            if byPath[path] != nil { claimed.insert(path) } else { lost.append(snippet) }
-        }
         var result = Reconciliation()
+        for var snippet in snippets {
+            guard let path = snippet.image else { continue }
+            if let image = byPath[path] {
+                claimed.insert(path)
+                // Edited in place (or never fingerprinted): fingerprint it again.
+                if snippet.fingerprint?.size != image.size, let print = fingerprint(image) {
+                    snippet.fingerprint = print
+                    result.moved.append(snippet)
+                }
+            } else {
+                lost.append(snippet)
+            }
+        }
         guard !lost.isEmpty else { return result }
         let wantedSizes = Set(lost.compactMap { $0.fingerprint?.size })
         var unclaimed: [ImageFingerprint: [LibraryImage]] = [:]

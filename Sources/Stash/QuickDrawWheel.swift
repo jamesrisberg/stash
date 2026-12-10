@@ -70,14 +70,19 @@ final class WheelWindow: HUDPanelWindow {
 }
 
 /// The quick-draw wheel (⌃⌥G). Hold the hotkey: the favourites ring the pointer; release over
-/// one to paste it, over the hub to search, anywhere else to close. Tapping the hotkey (the
-/// pointer is still on the hub) opens the search. In the search the hub is a field, the ring
+/// one to paste it, over the hub to search, anywhere else to close. A tap (released within
+/// `tapTime`, whatever is under the pointer: near a screen edge the wheel is pushed off it)
+/// opens the search. In the search the hub is a field, the ring
 /// holds up to twelve matches as you type, a click or ↩ pastes. Typing while the wheel is open
 /// starts a search too. Esc, a click outside, or the hotkey again closes it.
 @MainActor
 final class QuickDrawWheel: NSObject, NSWindowDelegate {
     /// Lets the wheel close and focus settle before the paste.
     static let pasteDelay: TimeInterval = 0.12
+    /// A release sooner than this after the press is a tap.
+    static let tapTime: TimeInterval = 0.25
+    /// How long a paste waits for ⌃ and ⌥ to come up (else ⌘V would arrive as ⌃⌥⌘V).
+    static let modifierWait: TimeInterval = 1.0
 
     let state = WheelState()
     private let snippets: SnippetsController
@@ -90,6 +95,7 @@ final class QuickDrawWheel: NSObject, NSWindowDelegate {
     private var clickMonitor: Any?
     private var globalClickMonitor: Any?
     private var images: [String: NSImage] = [:]
+    private var pressedAt: Date?
 
     init(snippets: SnippetsController) {
         self.snippets = snippets
@@ -102,12 +108,22 @@ final class QuickDrawWheel: NSObject, NSWindowDelegate {
     // MARK: Hotkey
 
     func hotKeyPressed() {
-        if isOpen && state.mode != .hold { close(); return }
+        if isOpen {
+            // A held key repeats its press: the wheel is already open for it.
+            if state.mode == .hold { return }
+            close()
+            return
+        }
+        pressedAt = Date()
         open(mode: .hold)
     }
 
     func hotKeyReleased() {
         guard isOpen, state.mode == .hold else { return }
+        if let pressedAt, Date().timeIntervalSince(pressedAt) < Self.tapTime {
+            startSearch("")
+            return
+        }
         updateHighlight(force: true)
         switch state.highlight {
         case .item(let i): pick(i)
@@ -178,13 +194,25 @@ final class QuickDrawWheel: NSObject, NSWindowDelegate {
         guard state.ring.indices.contains(index) else { return }
         let item = state.ring[index]
         close()
-        snippets.paste(item, after: Self.pasteDelay)
+        pasteWhenModifiersUp(item, deadline: Date().addingTimeInterval(Self.modifierWait))
+    }
+
+    /// Pastes once ⌃, ⌥ and ⇧ are up (or the wait runs out), after the wheel's own delay.
+    private func pasteWhenModifiersUp(_ item: QuickDrawItem, deadline: Date) {
+        let held = NSEvent.modifierFlags.intersection([.control, .option, .shift, .command])
+        if held.isEmpty || Date() >= deadline {
+            snippets.paste(item, after: Self.pasteDelay)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+            self?.pasteWhenModifiersUp(item, deadline: deadline)
+        }
     }
 
     // MARK: Pointer
 
     private func startTracking() {
-        tracker?.invalidate()
+        stopTracking()
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateHighlight(force: false) }
         }
@@ -192,6 +220,11 @@ final class QuickDrawWheel: NSObject, NSWindowDelegate {
         tracker = timer
         clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
             guard let self, self.isOpen else { return event }
+            // A click in another of Stash's windows (its menu bar icon) closes the wheel and goes on.
+            guard event.window === self.window else {
+                self.close()
+                return event
+            }
             return self.click(event) ? nil : event
         }
         globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in

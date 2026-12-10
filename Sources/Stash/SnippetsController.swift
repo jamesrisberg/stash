@@ -127,11 +127,42 @@ final class SnippetsController: ObservableObject {
             imageFolder = folder
             folderWatcher.stop()
             if let folder, watchesFolder {
-                folderWatcher.start(watching: folder) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.rescanImages() }
+                folderWatcher.start(watching: folder) { [weak self] events in
+                    MainActor.assumeIsolated {
+                        guard Self.mayChangeImages(events) else { return }
+                        self?.rescanImagesInBackground()
+                    }
                 }
             }
             rescanImages()
+        }
+    }
+
+    /// Whether a batch of folder events can change the listing: any folder or image event, or
+    /// one FSEvents could not detail. Other files (a download in progress) are ignored.
+    nonisolated static func mayChangeImages(_ events: [FileEvent]) -> Bool {
+        events.contains { e in
+            !e.flags.contains(.isFile) || e.flags.contains(.mustScanSubDirs) || e.flags.contains(.rootChanged)
+                || ImageLibrary.extensions.contains(e.url.pathExtension.lowercased())
+        }
+    }
+
+    private var scanGeneration = 0
+
+    /// Lists the folder off the main thread, then matches the snippets on it (a big or busy
+    /// folder never stalls the app). A newer scan supersedes an older one still running.
+    func rescanImagesInBackground() {
+        guard let folder = imageFolder else { rescanImages(); return }
+        scanGeneration += 1
+        let generation = scanGeneration
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let images = ImageLibrary.scan(folder)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.scanGeneration == generation, self.imageFolder == folder else { return }
+                    self.apply(images)
+                }
+            }
         }
     }
 
@@ -140,7 +171,11 @@ final class SnippetsController: ObservableObject {
     /// Lists the folder again and matches the image snippets to its files: a renamed or moved
     /// file is followed, a gone one marked missing (kept, in case the folder comes back).
     func rescanImages() {
-        let images = imageFolder.map(ImageLibrary.scan) ?? []
+        scanGeneration += 1
+        apply(imageFolder.map(ImageLibrary.scan) ?? [])
+    }
+
+    private func apply(_ images: [LibraryImage]) {
         let result = ImageLibrary.reconcile(store.snippets, images: images) { try? ImageLibrary.fingerprint(of: $0.url) }
         library = images
         missingImages = result.missing
@@ -209,6 +244,9 @@ final class SnippetsController: ObservableObject {
     @discardableResult
     func saveClip(_ clip: Clip, blobURL: URL?, name: String, keyword: String, favorite: Bool = false) throws -> Snippet {
         guard let folder = imageFolder else { throw HUDControlError.invalid("choose an image folder first (Snippets window > Images)") }
+        // A full wheel refuses before anything is written, so a retry makes no copy.
+        let limit = model.settings.favoriteLimit
+        if favorite, store.favorites.count >= limit { throw SnippetStore.StoreError.favoritesFull(limit) }
         guard let source = ImageLibrary.source(of: clip, blobURL: blobURL) else {
             throw HUDControlError.invalid("that clip is not an image")
         }
@@ -232,10 +270,9 @@ final class SnippetsController: ObservableObject {
         return "Clip " + f.string(from: date)
     }
 
-    /// Another snippet with `keyword`, if one has it.
+    /// Another snippet whose keyword gets in the way of `keyword` (`SnippetKeywords.clash`).
     func keywordClash(_ keyword: String, excluding id: String?) -> Snippet? {
-        guard !keyword.isEmpty else { return nil }
-        return store.snippets.first { $0.keyword == keyword && $0.id != id }
+        SnippetKeywords.clash(keyword, in: store.snippets, excluding: id)
     }
 
     /// Sets the image folder (the `imageFolder` setting); empty clears it.
@@ -377,6 +414,8 @@ final class SnippetsController: ObservableObject {
             var row: [String: Any] = ["id": s.id, "name": s.name, "keyword": s.keyword, "collection": s.collection,
                                       "kind": s.isImage ? "image" : "text"]
             if let path = s.image {
+                // An image starred without a name or codename still reads as its file.
+                if s.name.isEmpty { row["name"] = ImageLibrary.displayName(for: (path as NSString).lastPathComponent) }
                 row["path"] = path
                 row["preview"] = (path as NSString).lastPathComponent
             } else {
@@ -433,7 +472,7 @@ final class SnippetsController: ObservableObject {
         let snippet = try nameImage(path: path, keyword: keyword, name: args["name"])
         var reply: [String: Any] = ["ok": true, "id": snippet.id, "keyword": snippet.keyword, "path": path]
         if let clash = keywordClash(snippet.keyword, excluding: existing ?? snippet.id) {
-            reply["warning"] = "\(clash.name.isEmpty ? clash.keyword : clash.name) has this keyword too"
+            reply["warning"] = SnippetKeywords.warning(snippet.keyword, clash: clash)
         }
         return reply
     }
@@ -494,11 +533,12 @@ final class SnippetsController: ObservableObject {
             switch payload {
             case .text(let text): ClipReader.write(text: text, to: model.pasteboard)
             case .image(let url):
-                model.pasteboard.clearContents()
-                if let item = SystemSnippetDriver.imageItem(url) {
-                    item.setData(Data(), forType: ClipReader.stashMarker)
-                    model.pasteboard.writeObjects([item])
+                guard let item = SystemSnippetDriver.imageItem(url) else {
+                    throw HUDControlError.invalid("could not read \(url.lastPathComponent)")
                 }
+                item.setData(Data(), forType: ClipReader.stashMarker)
+                model.pasteboard.clearContents()
+                model.pasteboard.writeObjects([item])
             }
             model.watcher.skipCurrent()
             return ["ok": true, "pasted": false, "hint": hint]

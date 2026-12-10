@@ -29,7 +29,7 @@ struct ImagesView: View {
         HStack(spacing: 8) {
             Image(systemName: "folder").foregroundStyle(.secondary)
             if let folder = snippets.imageFolder {
-                Text(folder.path(percentEncoded: false).replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                Text(HomePath.abbreviate(folder.path(percentEncoded: false)))
                     .font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
                 Text("\(snippets.library.count) images · \(snippets.favorites.count)/\(model.settings.favoriteLimit) on the wheel")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
@@ -61,7 +61,7 @@ struct ImagesView: View {
         if let folder = snippets.imageFolder { panel.directoryURL = folder }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            try snippets.setImageFolder(url.path(percentEncoded: false).replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+            try snippets.setImageFolder(HomePath.abbreviate(url.path(percentEncoded: false)))
             state.message = nil
         } catch {
             state.message = "Could not save: \(error.localizedDescription)"
@@ -223,7 +223,7 @@ struct ImageEditor: View {
             }
             Toggle("Typing the codename pastes it", isOn: $autoExpand).toggleStyle(.checkbox).font(.system(size: 12))
             if let clash {
-                Label("\u{201C}\(clash.name.isEmpty ? clash.keyword : clash.name)\u{201D} has this codename too.", systemImage: "exclamationmark.triangle")
+                Label(SnippetKeywords.warning(keyword.trimmingCharacters(in: .whitespaces), clash: clash), systemImage: "exclamationmark.triangle")
                     .font(.system(size: 11)).foregroundStyle(.orange)
             }
             Spacer(minLength: 0)
@@ -337,7 +337,7 @@ struct SaveClipEditor: View {
                 TextField(";codename", text: $keyword).textFieldStyle(.roundedBorder).font(.system(size: 12.5, design: .monospaced))
             }
             if let clash = snippets.keywordClash(keyword.trimmingCharacters(in: .whitespaces), excluding: nil) {
-                Label("\u{201C}\(clash.name.isEmpty ? clash.keyword : clash.name)\u{201D} has this codename too.", systemImage: "exclamationmark.triangle")
+                Label(SnippetKeywords.warning(keyword.trimmingCharacters(in: .whitespaces), clash: clash), systemImage: "exclamationmark.triangle")
                     .font(.system(size: 11)).foregroundStyle(.orange)
             }
             Toggle("Put it on the wheel", isOn: $favorite).toggleStyle(.checkbox).font(.system(size: 12))

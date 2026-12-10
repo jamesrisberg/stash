@@ -92,7 +92,7 @@ final class SystemSnippetDriver: SnippetInsertionDriver {
     }
 
     func writeClipboard(_ payload: SnippetPayload) -> Int? {
-        pasteboard.clearContents()
+        // Built before the clipboard is cleared: an image that cannot be read leaves it as it was.
         let item: NSPasteboardItem
         switch payload {
         case .text(let text):
@@ -102,6 +102,7 @@ final class SystemSnippetDriver: SnippetInsertionDriver {
             guard let imageItem = Self.imageItem(url) else { return nil }
             item = imageItem
         }
+        pasteboard.clearContents()
         for marker in [ClipReader.stashMarker, NSPasteboard.PasteboardType("org.nspasteboard.TransientType"),
                        NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")] {
             item.setData(Data(), forType: marker)

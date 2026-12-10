@@ -154,6 +154,51 @@ final class QuickDrawTests: XCTestCase {
         XCTAssertEqual(ImageLibrary.displayName(for: "this_is-fine.gif"), "this is fine")
     }
 
+    func testAFileEditedInPlaceIsFingerprintedAgainSoALaterRenameIsFollowed() throws {
+        let url = try file("cat.gif", "meow")
+        let cat = try imageSnippet("cat", "cat.gif")
+        try Data("meow, but longer now".utf8).write(to: url)
+        let edited = ImageLibrary.reconcile([cat], images: ImageLibrary.scan(folder)) { try? ImageLibrary.fingerprint(of: $0.url) }
+        XCTAssertEqual(edited.moved.map(\.id), ["cat"])
+        let refreshed = try XCTUnwrap(edited.moved.first)
+        XCTAssertEqual(refreshed.fingerprint, try ImageLibrary.fingerprint(of: url))
+
+        try FileManager.default.moveItem(at: url, to: folder.appending(path: "grumpy.gif"))
+        let renamed = ImageLibrary.reconcile([refreshed], images: ImageLibrary.scan(folder)) { try? ImageLibrary.fingerprint(of: $0.url) }
+        XCTAssertEqual(renamed.moved.first?.image, "grumpy.gif")
+        XCTAssertEqual(renamed.missing, [])
+    }
+
+    func testKeywordsThatExpandInsideAnotherAreCaught() {
+        XCTAssertTrue(SnippetKeywords.shadows(";cat", ";catdance"))
+        XCTAssertTrue(SnippetKeywords.shadows("cat", "concatenate"))
+        XCTAssertFalse(SnippetKeywords.shadows("cat", ";bobcat"), "ending the longer one: the longer wins")
+        XCTAssertTrue(SnippetKeywords.shadows("ab", "abab"), "an earlier occurrence still fires first")
+        XCTAssertFalse(SnippetKeywords.shadows(";cat", ";cat"))
+        XCTAssertFalse(SnippetKeywords.shadows("", ";cat"))
+
+        let snippets = [Snippet(id: "a", name: "Cat", keyword: ";cat", text: ""),
+                        Snippet(id: "b", name: "", keyword: ";dog", text: "")]
+        XCTAssertEqual(SnippetKeywords.clash(";catdance", in: snippets, excluding: nil)?.id, "a")
+        XCTAssertEqual(SnippetKeywords.clash(";do", in: snippets, excluding: nil)?.id, "b", "a new keyword inside an old one")
+        XCTAssertEqual(SnippetKeywords.clash(";cat", in: snippets, excluding: "x")?.id, "a")
+        XCTAssertNil(SnippetKeywords.clash(";cat", in: snippets, excluding: "a"))
+        XCTAssertNil(SnippetKeywords.clash(";fish", in: snippets, excluding: nil))
+        XCTAssertTrue(SnippetKeywords.warning(";catdance", clash: snippets[0]).contains("before it is finished"))
+    }
+
+    func testHomeIsAbbreviatedOnlyAtTheStart() {
+        XCTAssertEqual(HomePath.abbreviate("/Users/a/Memes", home: "/Users/a"), "~/Memes")
+        XCTAssertEqual(HomePath.abbreviate("/Users/a", home: "/Users/a/"), "~")
+        XCTAssertEqual(HomePath.abbreviate("/Volumes/Backup/Users/a/Memes", home: "/Users/a"), "/Volumes/Backup/Users/a/Memes")
+        XCTAssertEqual(HomePath.abbreviate("/Users/a2/Memes", home: "/Users/a"), "/Users/a2/Memes")
+    }
+
+    func testAnImageSnippetIsFoundByItsFile() {
+        let s = Snippet(id: "i", name: "", keyword: ";x", text: "", image: "reactions/dog.gif")
+        XCTAssertEqual(SnippetSearch.rank([s], query: "dog").map(\.id), ["i"])
+    }
+
     // MARK: Items and search
 
     func testItemsCoverTextImagesAndUnnamedFilesButNotMissingOnes() throws {

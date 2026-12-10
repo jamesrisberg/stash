@@ -49,7 +49,7 @@ let package = Package(
         // manifest/settings schema.
         .testTarget(
             name: "StashTests",
-            dependencies: ["Stash", "StashKit", .product(name: "HUDKit", package: "hudkit")],
+            dependencies: ["Stash", "StashKit", .product(name: "HUDKit", package: "hudkit"), .product(name: "FileKit", package: "sift")],
             path: "Tests/StashTests"
         ),
     ]

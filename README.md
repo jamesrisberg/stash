@@ -6,8 +6,9 @@ A clipboard manager for macOS, and a sibling of [Sift](../sift) in the MacHUD fa
 
 Stash lives in the menu bar (no Dock icon) and keeps a searchable history of what you copy:
 text, rich text, images, files and links, with pinned clips and a compact strip of the last
-five. It also keeps your text snippets, which MacHUD's search bar can insert and which can
-expand as you type their keyword. On its own it shows its panel from the menu bar icon or ⌃⌥V; inside MacHUD it is a hover
+five. It also keeps your snippets: text, and the images and GIFs in a folder you choose, each
+with a codename. MacHUD's search bar can insert them, typing a keyword or codename can paste
+it, and the quick-draw wheel (hold ⌃⌥M) puts your favourites around the pointer. On its own it shows its panel from the menu bar icon or ⌃⌥V; inside MacHUD it is a hover
 button in the tool dock (order 2, after Scratch) whose panel slides out while the pointer is
 over it. It also offers a desktop widget, Latest Clips, that MacHUD can place on your desktop.
 
@@ -29,6 +30,7 @@ the `stash` command onto your PATH and launches it.
 | Key | Does |
 |---|---|
 | ⌃⌥V | show or hide the panel; the search field has focus, so just type |
+| ⌃⌥M (hold) | the quick-draw wheel: release on a favourite to paste it (see [Images](#images-and-the-quick-draw-wheel)) |
 | ↑ ↓ | move |
 | ↩ | paste into the app you were in |
 | ⌘C | copy only |
@@ -44,7 +46,7 @@ the `stash` command onto your PATH and launches it.
 - The compact strip shows the five newest clips side by side, with the same clicks. Switch
   with the button in the corner or the menu bar menu.
 
-The menu bar icon's menu has Show Stash, Compact Strip, Snippets…, Pause Recording, Enter Pastes
+The menu bar icon's menu has Show Stash, Compact Strip, Snippets…, Quick Draw, Pause Recording, Enter Pastes
 into Previous App, Expand Snippet Keywords, Import Snippets from Alfred, Grant Accessibility…,
 Clear History (Keep Pinned), Reveal History Folder and Quit.
 In the MacHUD dock, hover the button to see the panel. Stash takes no drops; its panel is a
@@ -76,6 +78,34 @@ and pick it to paste it into the app you are in.
   bar finds the snippet), nor while an input method (Japanese, Chinese, …) is selected. Keywords
   made of plain letters, digits and punctuation work best: a character typed with a dead key
   (⌥E then E) is not matched. The pasted snippet is never added to your clipboard history.
+
+## Images and the quick-draw wheel
+
+Choose an image folder on the Snippets window's **Images** tab (or the `imageFolder` setting).
+Its images and GIFs, subfolders included, show there as a grid.
+
+- **Codenames**: pick an image and give it a codename such as `;cat` (**Suggest** offers one from
+  the file name; the `;` keeps an ordinary word from pasting an image). With **Expand Snippet
+  Keywords** on, typing the codename anywhere pastes the image, as typing a keyword pastes text.
+  The image goes in as the file itself, so chat apps such as Slack, Discord and Messages upload
+  it and a GIF stays animated; apps that only take pictures get its pixels.
+- **Favourites**: the star on an image, or on a text snippet's editor, puts it on the wheel, up to
+  8 (the `favoriteLimit` setting, 1-12).
+- **The wheel**: hold ⌃⌥M and your favourites ring the pointer. Release over one to paste it into
+  the app you are in. Release over **Search** in the middle (or just tap ⌃⌥M) to search: type, and
+  up to twelve matches (text snippets, named images, and images not named yet) fill the ring as
+  you go; click one, or ↩ for the one lit, to paste it. Typing while the wheel is open starts a
+  search too; ←/→ and Tab move around the ring; esc, a click outside, or ⌃⌥M again closes it.
+  **Quick Draw** in the menu opens it without the hotkey.
+- **Save to Quick Draw…**: right-click an image in the history (a picture you copied in a browser
+  or a screenshot, or a copied image file) to save it into the folder with a name and a codename,
+  and optionally star it. When the app you copied from put the GIF itself on the clipboard,
+  Stash keeps it, so a saved GIF stays animated.
+- Renaming or moving an image inside the folder keeps its codename and star. An image that leaves
+  the folder keeps them too, marked missing, and comes back if the file does; it is never pasted
+  or listed meanwhile. **Forget** removes an image's codename and star; the file stays.
+
+Stash only reads the folder, except to save the images you save into it.
 
 ## Latest Clips widget
 
@@ -120,7 +150,7 @@ Panel `history`, kind `hover`, socket `stash`, plus the widget type `clips` (kin
 through HUDKit's `HUDWidgetHost`; see [docs/CONTRACT.md](docs/CONTRACT.md)). Verbs: the HUDKit set (`hello`, `state`,
 `subscribe`, `panel show|hide|toggle|frame|mode`, `settings get|set|schema`, `action`, `quit`)
 `widget create|update|remove|list|sync|edit|reveal|schema`, plus `action copy`, `copy-clip`,
-`paste`, `search`, `list`, `pin`, `delete` and `clear`, and `snippets list|insert|import-alfred|expansion`.
+`paste`, `search`, `list`, `pin`, `delete` and `clear`, and `snippets list|insert|import-alfred|expansion|folder|library|codename|favorite|favorites|save-clip|wheel`.
 Full reference: [docs/CONTRACT.md](docs/CONTRACT.md).
 
 ```sh
@@ -134,6 +164,11 @@ stash snippets list query=sig # snippets by name, keyword or collection, best fi
 stash snippets insert id=<id> # paste a snippet into the frontmost app
 stash snippets import-alfred dry-run=1   # count Alfred's snippets without importing
 stash snippets expansion on   # expand keywords as you type
+stash snippets folder path=~/Pictures/Memes   # the image folder
+stash snippets codename path=cat.gif keyword=';cat'
+stash snippets favorite id=file:cat.gif       # star an image (or id=<snippet id>)
+stash snippets save-clip index=1 name='Grumpy cat' keyword=';grumpy' favorite=1
+stash wheel                   # open the quick-draw wheel at the pointer
 ```
 
 ## Settings
@@ -144,7 +179,9 @@ stash snippets expansion on   # expand keywords as you type
 | `pollIntervalMs` | int | `250` | how often the pasteboard is checked (50-5000) |
 | `ignoreList` | string | password managers | comma-separated bundle ids whose copies are never recorded |
 | `pasteOnEnter` | bool | `true` | ↩ pastes into the previous app; off, it only copies |
-| `snippetExpansion` | bool | `false` | typed snippet keywords expand in place (needs Accessibility) |
+| `snippetExpansion` | bool | `false` | typed snippet keywords and codenames expand in place (needs Accessibility) |
+| `imageFolder` | path | empty | the folder whose images and GIFs are image snippets |
+| `favoriteLimit` | int | `8` | favourites the quick-draw wheel holds (1-12) |
 
 Set them in MacHUD's settings window (which reads `settings.json`) or with
 `stash settings set key=value`. Stored in `~/Library/Application Support/Stash/preferences.json`.
@@ -161,6 +198,9 @@ STASH_INTEGRATION=1 swift test     # also the one general-pasteboard test (saves
 build/Stash.app/Contents/MacOS/Stash --demo --snapshot /tmp/full.png --snapshot-quit
 build/Stash.app/Contents/MacOS/Stash --demo --snapshot /tmp/strip.png --snapshot-mode compact --snapshot-quit
 build/Stash.app/Contents/MacOS/Stash --demo --snapshot-snippets /tmp/snippets.png --snapshot-quit
+build/Stash.app/Contents/MacOS/Stash --demo --snapshot-images /tmp/images.png --snapshot-quit
+build/Stash.app/Contents/MacOS/Stash --demo --snapshot-wheel /tmp/wheel.png --snapshot-wheel-mode hold --snapshot-quit
+build/Stash.app/Contents/MacOS/Stash --demo --snapshot-wheel /tmp/wheel-search.png --snapshot-wheel-query sh --snapshot-quit
 ```
 
 `--snapshot <png>` writes a picture of the panel without Screen Recording permission. It

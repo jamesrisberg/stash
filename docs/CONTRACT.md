@@ -40,7 +40,7 @@ This page lists what Stash adds.
 | `panel show` / `hide` / `toggle` | `id=history`, optional `from=`/`to=<edge>`, `anchor=x,y,w,h`, `reason=hover\|click\|summon` | fades in or out; `from=` slides out of the dock edge (to the `panel frame` MacHUD assigned, else next to `anchor`), `to=` slides back in 0.1 s; `reason=hover` fades in over 0.08 s and never takes focus, other shows focus the search field. A show during a hide wins |
 | `panel frame` | `id=history x= y= w= h=` | AppKit screen coordinates, kept as the frame for the current mode |
 | `panel mode` | `id=history` + `full`, `compact` or `parked` | `compact` is the strip of the five newest clips. `parked` slides the panel to the nearest screen edge, leaving a 14 pt sliver (or to `edge=left/right/top/bottom` with a `peek=` pt sliver when given, as MacHUD does; they are remembered for later bare `parked`s), and `show`/`toggle` slides it back (HUDKit `HUDParking`). Switching to `full` or `compact` shows the panel. |
-| `settings get` | `key=` (optional) | `historyCap` (int), `pollIntervalMs` (int), `ignoreList` (comma-separated bundle ids), `pasteOnEnter` (bool), `ignoredFeedSources` (comma-separated labels), `snippetExpansion` (bool) |
+| `settings get` | `key=` (optional) | `historyCap` (int), `pollIntervalMs` (int), `ignoreList` (comma-separated bundle ids), `pasteOnEnter` (bool), `ignoredFeedSources` (comma-separated labels), `snippetExpansion` (bool), `imageFolder` (path, `~` allowed; empty is none), `favoriteLimit` (int, 1-12, default 8) |
 | `settings set` | `key=value ...` | validates every value before applying any; saved to `preferences.json` |
 | `settings schema` | | `{schema}` from `settings.json` via HUDKit's `HUDSettingsSchema` |
 | `action copy` | `text=` | puts the text on the pasteboard and records it; returns `{count, id}` |
@@ -54,10 +54,17 @@ This page lists what Stash adds.
 | `action show` / `hide` / `toggle` | | same as the panel verbs |
 | `feed` | `action=add text= source= title=?` `date=?` (ISO 8601) | HUDKit's `text-feed` capability (registered directly, like `sessions` for `agent-sessions`): records `text` as a history item tagged with `source` (a short label such as `Dictation`, shown with a small icon instead of an app name) rather than a pasteboard copy — the pasteboard is never touched, so the clipboard watcher never sees it. Searchable, pasteable, subject to the same cap as any clip. A `source` on `ignoredFeedSources` is accepted but not recorded (`id` comes back empty). Returns `{ok, id}` |
 | `widget` | `action=create\|update\|remove\|list\|sync\|edit\|reveal\|schema` | HUDKit's widget verb for the `clips` type: MacHUD owns the instance records and sends them (`sync` after every connect), Stash draws them. See [Widgets](#widgets) below and HUDKit's [contract](https://github.com/jamesrisberg/hudkit/blob/main/docs/CONTRACT.md#widgets) for the verb, instance and event shapes. |
-| `snippets list` | `query=` (optional), `limit=` (default 50) | `{snippets: [{id, name, keyword, collection, preview}]}`. `query` matches name, keyword and collection, case-insensitively, best first: keyword equal, keyword prefix, name prefix, a name word's prefix, keyword contains, name contains, collection contains; ties by collection, then name. No query lists every snippet by collection, then name. `preview` is the expanded text on one line, cut to 80 characters with `…`; `{date}` and `{time}` are filled in, `{clipboard}` stays as typed so a list never shows the clipboard. |
-| `snippets insert` | `id=` | fills in the placeholders and pastes the text into the frontmost app 0.12 s later (after a panel or bar has closed), then restores the clipboard: `{ok: true, pasted: true}`. Without Accessibility, or with a private pasteboard, it copies the text only: `{ok: true, pasted: false, hint}`, with the hints `action paste` uses. Neither is recorded as a clip. `no snippet <id>` for an unknown id. |
+| `snippets list` | `query=` (optional), `limit=` (default 50) | `{snippets: [{id, name, keyword, collection, preview, kind, path?}]}`. `kind` is `text` or `image`; an image snippet has `path` (relative to the image folder) and its file name as `preview`, and one whose file is missing is left out. `query` matches name, keyword and collection, case-insensitively, best first: keyword equal, keyword prefix, name prefix, a name word's prefix, keyword contains, name contains, collection contains; ties by collection, then name. No query lists every snippet by collection, then name. `preview` is the expanded text on one line, cut to 80 characters with `…`; `{date}` and `{time}` are filled in, `{clipboard}` stays as typed so a list never shows the clipboard. |
+| `snippets insert` | `id=` (a snippet's, or `file:<path>` for an image in the folder) | an image snippet or file pastes as the image file (see [Images](#images)); a text snippet: fills in the placeholders and pastes the text into the frontmost app 0.12 s later (after a panel or bar has closed), then restores the clipboard: `{ok: true, pasted: true}`. Without Accessibility, or with a private pasteboard, it copies the text only: `{ok: true, pasted: false, hint}`, with the hints `action paste` uses. Neither is recorded as a clip. `no snippet <id>` for an unknown id. |
 | `snippets import-alfred` | `dry-run=1` (optional), `path=` (optional, a `snippets` folder; default Alfred's, following its synced-preferences setting) | reads Alfred's snippets and adds or updates them by Alfred's uid (never duplicating; snippets made in Stash are kept). `{dryRun, snippets, collections, byCollection: {name: count}, added, updated, unchanged, skipped, unknownPlaceholders: {token: count}}`; `dry-run=1` counts without writing. `skipped` counts unreadable `.json` files; `unknownPlaceholders` counts the `{…}` tokens left as typed by Alfred placeholder name (`cursor`, `snippet`, `date` for `{date:short}`, …) or `other`, never quoting a snippet's text. Collection names are reported as they are. |
 | `snippets expansion` | `on`/`off` (or `state=`, `enabled=`; optional) | switches typed-keyword expansion (the `snippetExpansion` setting) and reports it: `{expansion: "on"\|"off", active, hint?}`. `active` is whether the key tap is running; `hint` says Accessibility is missing. |
+| `snippets folder` | `path=` (optional; empty clears it) | reports or sets the image folder (the `imageFolder` setting): `{folder, images, named, missing}`. A path that is not a folder is refused. |
+| `snippets library` | `query=` (optional), `limit=` (default 50) | what the wheel's search finds, best first: `{folder, images, missing, items: [{id, title, keyword, kind, favorite, path?, preview?}], hint?}`. Items are text snippets, image snippets whose file is there, and the folder's images no snippet names (`id` `file:<path>`). Ranking: codename equal (a leading `;` or other punctuation need not be typed), codename prefix, title prefix, a title word's prefix, codename contains, title contains, folder path contains; within a rank favourites, then named items, then by title. |
+| `snippets codename` | `path=` `keyword=` `name=` (optional) | gives the image at `path` a codename (and a name), making it an image snippet or updating the one it is: `{id, keyword, path, warning?}`; `warning` names another snippet with the same keyword. |
+| `snippets favorite` | `id=` (a snippet's or `file:<path>`), `on=0` (optional), `index=` (optional, 1-based) | stars (default) or unstars for the wheel; starring a `file:` makes it an image snippet. `index=` moves the favourite to that place. More than `favoriteLimit` favourites is refused (`the wheel holds <n> favourites; unstar one first`). `{favorites: [item]}` |
+| `snippets favorites` | | `{limit, items: [item]}`, the wheel's favourites in order (images whose file is missing left out) |
+| `snippets save-clip` | `index=` (1-based, default 1) or `id=` (a clip's), `name=`, `keyword=`, `favorite=1` (all optional) | saves a history image (an image clip, or a files clip holding one image file) into the image folder as `<name>.<ext>` (default `Clip <date>`; ` 2`, ` 3`, … when taken, never overwriting) and makes it an image snippet: `{id, path, keyword, favorite}`. Refused with no image folder or for a clip that is not an image. |
+| `snippets wheel` | `query=` (optional) or `hide=1` | opens the quick-draw wheel at the pointer (searching for `query` when given), or closes it: `{shown}` |
 | `quit` | | replies, then quits (the socket file is removed) |
 | `help` | | lists the registered commands |
 
@@ -131,6 +138,37 @@ text as key events instead when it cannot paste (a private pasteboard, a clipboa
 failed write; after a failed write the saved clipboard goes back at once). Every event Stash posts carries `eventSourceUserData` `0x53545348`, which the tap
 ignores. Without Accessibility the tap is retried every 3 s.
 
+## Images
+
+The image folder is the `imageFolder` setting. Stash lists its images (`gif png jpg jpeg webp heic
+heif tif tiff bmp apng`, by extension) up to four folders deep, leaving out hidden files and
+packages, at most 5,000, and watches it (FSEvents): a change is picked up within half a second.
+
+An image snippet is a snippet with `image` (its path relative to the folder, `/` between
+folders) and `fingerprint` (`{size, sha256}` of the file when it was named), in the
+`Images` collection; its `keyword` is the codename and `text` is unused. On every rescan an
+image snippet whose path is gone takes the unclaimed file with the same fingerprint (a rename or
+move inside the folder; only files of a matching size are read). Otherwise it is missing: kept,
+but not listed by `snippets list`, not on the wheel and not expanded, until its file comes back.
+
+`snippets.json` keeps `favorites`, the wheel's snippet ids in order (missing in a file written
+by an older Stash; ids that name no snippet are dropped).
+
+An image pastes as one pasteboard item: the file's URL (`public.file-url`), the file's bytes
+under its type, and PNG for any type but GIF and PNG, with Stash's marker and the
+nspasteboard.org transient and concealed types; then ⌘V, and the clipboard is put back as for a
+text snippet. An image cannot be typed: without Accessibility it is left on the clipboard
+(`Image copied; paste it with ⌘V`), and a clipboard over 16 MB is not put back after an image.
+
+The history keeps a copied GIF's own bytes (`com.compuserve.gif`) as the clip's blob
+(`<id>.gif`) when the pasteboard has them, ahead of PNG; copying the clip back writes the GIF
+and a TIFF.
+
+The quick-draw wheel is a keyable panel that never activates Stash (`xyz.machud.stash.wheel`,
+above floating HUD panels), opened by ⌃⌥M (press opens, release acts), **Quick Draw** in the
+menu, or `snippets wheel`. Items sit on one ring clockwise from the top; the hub is the search.
+The paste goes to the frontmost app 0.12 s after the wheel closes.
+
 ## Menu bar consolidation
 
 While MacHUD runs it shows Stash's status menu inside its own (`menu`, `menu-invoke`) and
@@ -145,7 +183,7 @@ See [menu bar consolidation](https://github.com/jamesrisberg/hudkit/blob/main/do
 |---|---|---|
 | `STASH_HOME` | app | base directory for history, blobs, snippets, preferences and frames. |
 | `STASH_SOCKET` | app, CLI | socket name or absolute path instead of `stash` |
-| `STASH_NO_HOTKEYS` | app | `1` skips registering ⌃⌥V |
+| `STASH_NO_HOTKEYS` | app | `1` skips registering ⌃⌥V and ⌃⌥M |
 | `STASH_PASTEBOARD` | app | watch and write a private named pasteboard; simulated ⌘V is disabled then |
 | `STASH_LOG_KEY_TARGET` | app | `1` logs, while expansion is on, the app each key goes to (process and bundle id, never what was typed), to check attribution |
 | `STASH_INTEGRATION` | tests | `1` runs the general-pasteboard integration test |
@@ -163,7 +201,9 @@ never touches the user's defaults, and keeps panel frames only when it has its o
 | `--snapshot-query <q>` | picture a search |
 | `--snapshot-hover <n>` | draw clip n (1 = newest) as hovered |
 | `--snapshot-snippets <path.png>` | show the Snippets window (first snippet selected) and write a PNG of it after 1.5 s; draws only, like `--snapshot` |
-| `--demo` | sample clips and snippets in a throwaway history (or `$STASH_HOME`) on a private pasteboard |
+| `--snapshot-images <path.png>` | the Snippets window's Images tab, first image selected; draws only |
+| `--snapshot-wheel <path.png>` | the quick-draw wheel's content over a stand-in desktop (the blur does not show in a picture), laid out without showing a window; `--snapshot-wheel-mode hold` lights the second favourite, `--snapshot-wheel-query <q>` pictures a search; draws only |
+| `--demo` | sample clips, snippets and a drawn image folder (some named and starred) in a throwaway history (or `$STASH_HOME`) on a private pasteboard |
 | `--show` | show the panel at launch |
 
 ## Example

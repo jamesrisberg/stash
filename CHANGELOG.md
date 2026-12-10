@@ -6,6 +6,24 @@ All notable changes to Stash are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Image snippets: choose an image folder on the Snippets window's new Images tab and give its
+  images and GIFs codenames. Typing a codename pastes the image as the file itself, so chat apps
+  upload it and a GIF stays animated. Renaming or moving a file inside the folder keeps its
+  codename.
+- The quick-draw wheel: hold ⌃⌥M and your favourite snippets and images ring the pointer; release
+  over one to paste it, or over Search to type, with the matches filling the ring as you go.
+  Star up to 8 favourites (the `favoriteLimit` setting, up to 12).
+- Save to Quick Draw…: right-click an image in the history to save it into the image folder with
+  a codename.
+- `stash snippets folder|library|codename|favorite|favorites|save-clip|wheel` and `stash wheel`.
+  `snippets list` rows carry `kind` (and `path` for an image); MacHUD's search bar finds and
+  pastes image snippets as it does text ones.
+
+### Changed
+- The history keeps a copied GIF as a GIF when the app you copied from provides one, instead of
+  only its first frame.
+
 ## [0.4.3] - 2026-11-14
 
 ### Changed

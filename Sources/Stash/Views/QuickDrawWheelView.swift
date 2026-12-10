@@ -139,13 +139,33 @@ struct AnimatedImage: NSViewRepresentable {
     }
 }
 
+/// A field that takes the keyboard as soon as it is in a window (SwiftUI adds it to the window
+/// after `makeNSView` returns, so focusing it there finds no window).
+final class FocusingTextField: NSTextField {
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        focus()
+    }
+
+    func focus() {
+        guard window != nil else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window else { return }
+            if !window.isKeyWindow { window.makeKey() }
+            guard window.firstResponder !== self.currentEditor() else { return }
+            window.makeFirstResponder(self)
+            self.currentEditor()?.selectedRange = NSRange(location: (self.stringValue as NSString).length, length: 0)
+        }
+    }
+}
+
 /// The hub's field while searching: focused as it appears, every edit sent on.
 struct WheelSearchField: NSViewRepresentable {
     let text: String
     let onChange: (String) -> Void
 
     func makeNSView(context: Context) -> NSTextField {
-        let field = NSTextField()
+        let field = FocusingTextField()
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -156,10 +176,6 @@ struct WheelSearchField: NSViewRepresentable {
         field.cell?.lineBreakMode = .byTruncatingHead
         field.delegate = context.coordinator
         field.stringValue = text
-        DispatchQueue.main.async {
-            field.window?.makeFirstResponder(field)
-            field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
-        }
         return field
     }
 

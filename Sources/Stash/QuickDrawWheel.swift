@@ -179,6 +179,8 @@ final class QuickDrawWheel: NSObject, NSWindowDelegate {
         state.mode = .search
         setQuery(query)
         refreshBackdrop()
+        // The field appears with the search; the window must hold the keyboard for it.
+        if let window, window.isVisible, !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
     }
 
     func setQuery(_ query: String) {

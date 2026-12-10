@@ -17,7 +17,14 @@ final class SnippetsTests: XCTestCase {
         func postPaste() -> Bool { log.append("paste"); return true }
         func type(_ text: String) -> Bool { log.append("type:\(text)"); return true }
         func saveClipboard() -> SavedClipboard? { log.append("save"); return SavedClipboard(items: []) }
-        func writeClipboard(_ text: String) -> Int? { log.append("write:\(text)"); changeCount += 1; return changeCount }
+        func writeClipboard(_ payload: SnippetPayload) -> Int? {
+            switch payload {
+            case .text(let text): log.append("write:\(text)")
+            case .image(let url): log.append("write-image:\(url.lastPathComponent)")
+            }
+            changeCount += 1
+            return changeCount
+        }
         func clipboardChangeCount() -> Int { changeCount }
         func restoreClipboard(_ saved: SavedClipboard) { log.append("restore") }
         /// Off: scheduled work runs at once. On: it waits for `runNext`/`runAll`.
@@ -307,7 +314,7 @@ final class SnippetsTests: XCTestCase {
         XCTAssertNotNil(model.watcher.poll(), "an ordinary copy is recorded")
 
         let saved = try XCTUnwrap(system.saveClipboard())
-        let written = try XCTUnwrap(system.writeClipboard("snippet text"))
+        let written = try XCTUnwrap(system.writeClipboard(.text("snippet text")))
         XCTAssertEqual(system.clipboardChangeCount(), written)
         XCTAssertEqual(pasteboard.string(forType: .string), "snippet text")
         XCTAssertNil(model.watcher.poll(), "the expansion's own paste is not recorded")

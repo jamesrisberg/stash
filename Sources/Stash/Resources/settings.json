@@ -42,6 +42,22 @@
       "type": "bool",
       "default": false,
       "help": "Needs Accessibility. Turn Alfred's snippet expansion off first, or both expand the same keyword."
+    },
+    {
+      "key": "imageFolder",
+      "title": "Image folder",
+      "type": "path",
+      "default": "",
+      "help": "Its images and GIFs become image snippets: give them codenames and favourites in the Snippets window."
+    },
+    {
+      "key": "favoriteLimit",
+      "title": "Quick-draw favourites",
+      "type": "int",
+      "default": 8,
+      "min": 1,
+      "max": 12,
+      "help": "How many favourites the quick-draw wheel (⌃⌥M) holds (1-12)."
     }
   ]
 }

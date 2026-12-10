@@ -22,7 +22,12 @@ final class SnippetInsertionTests: XCTestCase {
             log.append("save")
             return canSave ? SavedClipboard(items: clipboard) : nil
         }
-        func writeClipboard(_ text: String) -> Int? {
+        func writeClipboard(_ payload: SnippetPayload) -> Int? {
+            let text: String
+            switch payload {
+            case .text(let t): text = t
+            case .image(let url): text = "image:" + url.lastPathComponent
+            }
             log.append("write:\(text)")
             guard writeWorks else {
                 // A failed write has already cleared the clipboard, as NSPasteboard's does.

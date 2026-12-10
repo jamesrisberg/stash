@@ -16,6 +16,15 @@ public struct SavedClipboard: Equatable, Sendable {
     public init(items: [[PasteboardEntry]]) { self.items = items }
 }
 
+/// What a snippet puts on the clipboard: its text (placeholders filled in) or its image file.
+public enum SnippetPayload: Equatable, Sendable {
+    case text(String)
+    /// An image file: written as the file itself plus its image data, so a GIF stays animated.
+    case image(URL)
+
+    public var text: String? { if case .text(let t) = self { return t } else { return nil } }
+}
+
 /// What inserting a snippet needs from the system: key events, the clipboard and a clock.
 /// The app's driver posts real events; tests record the calls.
 public protocol SnippetInsertionDriver: AnyObject {
@@ -27,25 +36,33 @@ public protocol SnippetInsertionDriver: AnyObject {
     func type(_ text: String) -> Bool
     /// The clipboard's contents, or nil when they are too large to hold and put back safely.
     func saveClipboard() -> SavedClipboard?
-    /// Puts `text` on the clipboard, marked so no clipboard manager records it. Returns the
+    /// Puts `payload` on the clipboard, marked so no clipboard manager records it. Returns the
     /// pasteboard's change count after the write, nil when the write failed.
-    func writeClipboard(_ text: String) -> Int?
+    func writeClipboard(_ payload: SnippetPayload) -> Int?
     func clipboardChangeCount() -> Int
     func restoreClipboard(_ saved: SavedClipboard)
     func after(_ seconds: TimeInterval, _ work: @escaping () -> Void)
 }
 
-/// Replaces a typed keyword with a snippet's text: deletes the keyword, puts the text on the
+/// Replaces a typed keyword with a snippet: deletes the keyword, puts the text or image on the
 /// clipboard, pastes it, then gives the clipboard back. When pasting is not possible (a
 /// private pasteboard, a clipboard too large to hold, a failed write or ⌘V) it types the text
-/// instead, giving a borrowed clipboard back at once.
+/// instead, giving a borrowed clipboard back at once. An image cannot be typed: it is left on
+/// the clipboard to paste by hand (`copied`), and a clipboard too large to hold is not given
+/// back after an image's paste.
 ///
 /// One restore is pending at a time. A snippet inserted while the previous one's restore is
 /// still due reuses the clipboard saved for it (the clipboard now holds the previous snippet,
 /// not the user's copy) and replaces its restore, so back-to-back snippets still end with the
 /// user's clipboard. A copy the user makes in between is what is saved and given back instead.
 public final class SnippetInserter {
-    public enum Method: Equatable, Sendable { case paste, type }
+    public enum Method: Equatable, Sendable {
+        case paste, type
+        /// An image that could not be pasted, left on the clipboard.
+        case copied
+        /// An image that could not be written to the clipboard either.
+        case failed
+    }
 
     /// Lets the deletes land before the paste or the typing.
     public static let keySettle: TimeInterval = 0.05
@@ -74,15 +91,28 @@ public final class SnippetInserter {
     /// happen on the driver's clock.
     @discardableResult
     public func run(text: String, deleteCount: Int, canPaste: Bool, restoreDelay: TimeInterval) -> Method {
+        run(.text(text), deleteCount: deleteCount, canPaste: canPaste, restoreDelay: restoreDelay)
+    }
+
+    @discardableResult
+    public func run(_ payload: SnippetPayload, deleteCount: Int, canPaste: Bool, restoreDelay: TimeInterval) -> Method {
         let driver = self.driver
         if deleteCount > 0 { driver.postBackspaces(deleteCount) }
+        switch payload {
+        case .text(let text): return runText(text, canPaste: canPaste, restoreDelay: restoreDelay)
+        case .image: return runImage(payload, canPaste: canPaste, restoreDelay: restoreDelay)
+        }
+    }
+
+    private func runText(_ text: String, canPaste: Bool, restoreDelay: TimeInterval) -> Method {
+        let driver = self.driver
         guard canPaste, let saved = clipboardToGiveBack() else {
             driver.after(Self.keySettle) { _ = driver.type(text) }
             return .type
         }
         generation += 1
         let mine = generation
-        guard let written = driver.writeClipboard(text) else {
+        guard let written = driver.writeClipboard(.text(text)) else {
             // The write may already have cleared the clipboard: give it back now, and drop any
             // pending restore (`generation` moved on, so its timer does nothing).
             pending = nil
@@ -98,15 +128,44 @@ public final class SnippetInserter {
                 _ = driver.type(text)
                 return
             }
-            driver.after(restoreDelay) { [weak self] in
-                // A later snippet replaced this restore; it gives the clipboard back itself.
-                guard let self, self.pending?.generation == mine else { return }
-                self.pending = nil
-                // Only if the snippet is still what is on the clipboard: a copy made since wins.
-                if driver.clipboardChangeCount() == written { driver.restoreClipboard(saved) }
-            }
+            self?.scheduleRestore(saved, written: written, generation: mine, after: restoreDelay)
         }
         return .paste
+    }
+
+    private func runImage(_ payload: SnippetPayload, canPaste: Bool, restoreDelay: TimeInterval) -> Method {
+        let driver = self.driver
+        // Saved before the write; nil (too large to hold) means the image stays on the clipboard.
+        let saved = canPaste ? clipboardToGiveBack() : nil
+        generation += 1
+        let mine = generation
+        pending = nil
+        guard let written = driver.writeClipboard(payload) else {
+            if let saved { driver.restoreClipboard(saved) }
+            return .failed
+        }
+        guard canPaste else { return .copied }
+        if let saved { pending = PendingRestore(saved: saved, written: written, generation: mine) }
+        driver.after(Self.keySettle) { [weak self] in
+            guard driver.postPaste() else {
+                // Left on the clipboard to paste by hand; nothing is given back.
+                if self?.pending?.generation == mine { self?.pending = nil }
+                return
+            }
+            if let saved { self?.scheduleRestore(saved, written: written, generation: mine, after: restoreDelay) }
+        }
+        return .paste
+    }
+
+    private func scheduleRestore(_ saved: SavedClipboard, written: Int, generation mine: Int, after delay: TimeInterval) {
+        let driver = self.driver
+        driver.after(delay) { [weak self] in
+            // A later snippet replaced this restore; it gives the clipboard back itself.
+            guard let self, self.pending?.generation == mine else { return }
+            self.pending = nil
+            // Only if the snippet is still what is on the clipboard: a copy made since wins.
+            if driver.clipboardChangeCount() == written { driver.restoreClipboard(saved) }
+        }
     }
 
     /// The pending restore's clipboard while the clipboard still holds the last snippet, else

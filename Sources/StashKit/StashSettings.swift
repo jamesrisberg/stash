@@ -17,8 +17,20 @@ public struct StashSettings: Codable, Equatable, Sendable {
     /// Typed snippet keywords expand in place (needs Accessibility). Off by default: while
     /// Alfred is still expanding the same keywords, both would.
     public var snippetExpansion: Bool = false
+    /// The image folder (`~` allowed): its images are image snippets and quick-draw items.
+    /// Empty: none chosen.
+    public var imageFolder: String = ""
+    /// Favourites the quick-draw wheel holds (`QuickDraw.favoriteLimitRange`).
+    public var favoriteLimit: Int = QuickDraw.defaultFavoriteLimit
 
     public init() {}
+
+    /// `imageFolder` as a URL, `~` expanded; nil when none is chosen.
+    public var imageFolderURL: URL? {
+        let path = imageFolder.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !path.isEmpty else { return nil }
+        return URL(filePath: (path as NSString).expandingTildeInPath, directoryHint: .isDirectory)
+    }
 
     public static let historyCapRange = 10...5000
     public static let pollIntervalRange = 50...5000
@@ -47,6 +59,9 @@ public struct StashSettings: Codable, Equatable, Sendable {
         pasteOnEnter = (try? c.decodeIfPresent(Bool.self, forKey: .pasteOnEnter)) ?? d.pasteOnEnter
         ignoredFeedSources = (try? c.decodeIfPresent([String].self, forKey: .ignoredFeedSources)) ?? d.ignoredFeedSources
         snippetExpansion = (try? c.decodeIfPresent(Bool.self, forKey: .snippetExpansion)) ?? d.snippetExpansion
+        imageFolder = (try? c.decodeIfPresent(String.self, forKey: .imageFolder)) ?? d.imageFolder
+        let limit = (try? c.decodeIfPresent(Int.self, forKey: .favoriteLimit)) ?? d.favoriteLimit
+        favoriteLimit = QuickDraw.favoriteLimitRange.contains(limit) ? limit : d.favoriteLimit
     }
 
     public enum SettingsError: Error, CustomStringConvertible, Equatable {
@@ -60,7 +75,7 @@ public struct StashSettings: Codable, Equatable, Sendable {
     public var json: [String: Any] {
         ["historyCap": historyCap, "pollIntervalMs": pollIntervalMs, "ignoreList": ignoreList.joined(separator: ","),
          "pasteOnEnter": pasteOnEnter, "ignoredFeedSources": ignoredFeedSources.joined(separator: ","),
-         "snippetExpansion": snippetExpansion]
+         "snippetExpansion": snippetExpansion, "imageFolder": imageFolder, "favoriteLimit": favoriteLimit]
     }
 
     /// Returns a copy with string values from `settings set` applied. Validates every value
@@ -89,6 +104,14 @@ public struct StashSettings: Codable, Equatable, Sendable {
             case "snippetExpansion":
                 guard let on = Self.bool(value) else { throw SettingsError.invalid("snippetExpansion must be true or false") }
                 s.snippetExpansion = on
+            case "imageFolder":
+                s.imageFolder = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            case "favoriteLimit":
+                let range = QuickDraw.favoriteLimitRange
+                guard let n = Int(value), range.contains(n) else {
+                    throw SettingsError.invalid("favoriteLimit must be an integer in \(range.lowerBound)-\(range.upperBound)")
+                }
+                s.favoriteLimit = n
             default:
                 throw SettingsError.invalid("unknown setting \(key)")
             }

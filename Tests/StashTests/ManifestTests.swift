@@ -1,5 +1,6 @@
 import Foundation
 import HUDKit
+import StashKit
 @testable import Stash
 import XCTest
 
@@ -22,15 +23,18 @@ final class ManifestTests: XCTestCase {
         let settings = try JSONSerialization.jsonObject(with: Data(contentsOf: resources.appending(path: schema))) as? [String: Any]
         let keys = (settings?["settings"] as? [[String: Any]])?.compactMap { $0["key"] as? String }
         XCTAssertEqual(Set(keys ?? []), ["historyCap", "pollIntervalMs", "ignoreList", "pasteOnEnter", "ignoredFeedSources",
-                                         "snippetExpansion"])
+                                         "snippetExpansion", "imageFolder", "favoriteLimit"])
 
         // HUDKit's shared schema reader accepts it and validates wire values against it.
         let parsed = try HUDSettingsSchema.decode(Data(contentsOf: resources.appending(path: schema)))
-        XCTAssertEqual(parsed.settings.count, 6)
+        XCTAssertEqual(parsed.settings.count, 8)
         XCTAssertEqual(parsed.field("snippetExpansion")?.default, .bool(false), "off until the user switches from Alfred")
         XCTAssertNoThrow(try parsed.validate(["historyCap": "50", "pollIntervalMs": "300", "pasteOnEnter": "false",
                                               "ignoreList": "a.b,c.d"]))
         XCTAssertThrowsError(try parsed.validate(["historyCap": "lots"]))
+        XCTAssertNoThrow(try parsed.validate(["favoriteLimit": "12", "imageFolder": "~/Pictures/Memes"]))
+        XCTAssertThrowsError(try parsed.validate(["favoriteLimit": "13"]), "the schema's max matches QuickDraw.favoriteLimitRange")
+        XCTAssertEqual(Set(StashSettings().json.keys), Set(keys ?? []), "every setting is in the schema")
     }
 
     /// Stash serves one widget type next to its hover panel: no dock button of its own.

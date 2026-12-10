@@ -1,6 +1,7 @@
 import AppKit
 import Carbon
 import StashKit
+import UniformTypeIdentifiers
 
 /// Inserts snippets for real: Delete and ⌘V key events (Accessibility), Unicode key events for
 /// the typed fallback, and the clipboard borrowed and given back. Every event it posts carries
@@ -90,10 +91,17 @@ final class SystemSnippetDriver: SnippetInsertionDriver {
         return SavedClipboard(items: items)
     }
 
-    func writeClipboard(_ text: String) -> Int? {
+    func writeClipboard(_ payload: SnippetPayload) -> Int? {
         pasteboard.clearContents()
-        let item = NSPasteboardItem()
-        item.setString(text, forType: .string)
+        let item: NSPasteboardItem
+        switch payload {
+        case .text(let text):
+            item = NSPasteboardItem()
+            item.setString(text, forType: .string)
+        case .image(let url):
+            guard let imageItem = Self.imageItem(url) else { return nil }
+            item = imageItem
+        }
         for marker in [ClipReader.stashMarker, NSPasteboard.PasteboardType("org.nspasteboard.TransientType"),
                        NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")] {
             item.setData(Data(), forType: marker)
@@ -101,6 +109,22 @@ final class SystemSnippetDriver: SnippetInsertionDriver {
         let ok = pasteboard.writeObjects([item])
         skipCurrent()
         return ok ? pasteboard.changeCount : nil
+    }
+
+    /// An image file as one pasteboard item: the file's URL first (chat apps such as Slack,
+    /// Discord and Messages upload the file itself, so a GIF stays animated), then the file's
+    /// own bytes under its type, then PNG for apps that only take pixels (a GIF's first frame
+    /// is not added: an app that prefers PNG would paste it still).
+    static func imageItem(_ url: URL) -> NSPasteboardItem? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let item = NSPasteboardItem()
+        item.setString(url.absoluteString, forType: .fileURL)
+        let ext = url.pathExtension.lowercased()
+        if let type = UTType(filenameExtension: ext) { item.setData(data, forType: NSPasteboard.PasteboardType(type.identifier)) }
+        if ext != "gif", ext != "png", let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) {
+            item.setData(png, forType: .png)
+        }
+        return item
     }
 
     func clipboardChangeCount() -> Int { pasteboard.changeCount }

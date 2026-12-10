@@ -54,9 +54,12 @@ final class QuickDrawControllerTests: XCTestCase {
 
     func testTheFolderIsListedAndACodenamePastesItsImage() throws {
         XCTAssertEqual(snippets.library.map(\.path), ["cat.gif", "reactions/dog.png"])
-        let reply = call("name", "path=cat.gif", "keyword=;cat")
+        let reply = call("codename", "path=cat.gif", "keyword=;cat")
         XCTAssertEqual(reply["ok"] as? Bool, true, "\(reply)")
         XCTAssertEqual(snippets.imageSnippet(path: "cat.gif")?.keyword, ";cat")
+        XCTAssertEqual(snippets.imageSnippet(path: "cat.gif")?.name, "", "the action's own word is not taken as name=")
+        _ = call("codename", "path=cat.gif", "keyword=;cat", "name=Grumpy")
+        XCTAssertEqual(snippets.imageSnippet(path: "cat.gif")?.name, "Grumpy")
 
         type("hey ;cat")
         XCTAssertEqual(driver.log, ["backspace×4", "save", "write-image:cat.gif", "paste", "restore"])

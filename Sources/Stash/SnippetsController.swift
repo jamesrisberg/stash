@@ -13,7 +13,7 @@ import StashKit
 final class SnippetsController: ObservableObject {
     static let command = "snippets"
     static let actions = ["list", "insert", "import-alfred", "expansion", "library", "favorite", "favorites",
-                          "name", "save-clip", "folder", "wheel"]
+                          "codename", "save-clip", "folder", "wheel"]
     static let defaultListLimit = 50
     /// Gives the key that completed a keyword time to reach the app before it is deleted.
     static let expansionDelay: TimeInterval = 0.02
@@ -355,7 +355,7 @@ final class SnippetsController: ObservableObject {
             case "library": done(library(args))
             case "favorite": done(try favorite(args))
             case "favorites": done(["ok": true, "limit": model.settings.favoriteLimit, "items": quickDrawFavorites.map(row)])
-            case "name": done(try name(args))
+            case "codename": done(try codename(args))
             case "save-clip": done(try saveClip(args))
             case "folder": done(try folder(args))
             case "wheel": done(try wheel(args))
@@ -424,8 +424,9 @@ final class SnippetsController: ObservableObject {
         return ["ok": true, "favorites": quickDrawFavorites.map(row)]
     }
 
-    /// `name path= keyword= [name=]`: gives an image in the folder a codename.
-    private func name(_ args: [String: String]) throws -> [String: Any] {
+    /// `codename path= keyword= [name=]`: gives an image in the folder a codename. (Not `name`:
+    /// a bare `name` would arrive as `name=1` and clash with the `name=` argument.)
+    private func codename(_ args: [String: String]) throws -> [String: Any] {
         guard let path = args["path"], !path.isEmpty else { throw HUDControlError.invalid("path= required (relative to the image folder)") }
         let keyword = args["keyword"] ?? args["codename"] ?? ""
         let existing = imageSnippet(path: path)?.id

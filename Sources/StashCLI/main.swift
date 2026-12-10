@@ -14,6 +14,7 @@ import HUDKit
 //   stash action search q=invoice
 //   stash snippets list query=sig  # snippets by name, keyword or collection
 //   stash snippets insert id=<id>  # paste a snippet into the frontmost app
+//   stash wheel [query]            # open the quick-draw wheel (searching for query)
 //   stash watch                    # print pushed events until interrupted
 //   stash quit
 
@@ -32,6 +33,13 @@ usage: stash <command> [key=value ...]
   snippets insert id=                  paste a snippet (placeholders filled in) into the frontmost app
   snippets import-alfred [dry-run=1]   import or update Alfred's snippets (dry-run only counts)
   snippets expansion [on|off]          typed-keyword expansion (off by default)
+  snippets folder [path=]              the image folder (path= sets it, empty clears it)
+  snippets library [query=] [limit=]   what the wheel's search finds: text, image snippets, unnamed images
+  snippets codename path= keyword= [name=]  give an image in the folder a codename
+  snippets favorite id= [on=0] [index=] star (or unstar) for the wheel; index= moves it (1 = top)
+  snippets favorites                   the wheel's favourites, in order
+  snippets save-clip [index=1] [name=] [keyword=] [favorite=1]   save a history image into the folder
+  wheel [query] | wheel hide           open the quick-draw wheel (⌃⌥M) at the pointer, or close it
   settings get [key=]  |  settings set key=value ...
   watch [events=state]         stream events (Ctrl-C to stop)
 
@@ -72,6 +80,14 @@ case "copy":
         exit(0)
     } catch {
         fail("Stash is not running (\(error))")
+    }
+case "wheel":
+    // `stash wheel`, `stash wheel cat pics`, `stash wheel hide`.
+    if rest == ["hide"] {
+        arguments = ["snippets", "wheel", "hide=1"]
+    } else {
+        let query = rest.filter { !$0.contains("=") }.joined(separator: " ")
+        arguments = ["snippets", "wheel"] + (query.isEmpty ? [] : ["query=\(query)"]) + rest.filter { $0.contains("=") }
     }
 case "paste", "list", "search", "pin", "delete", "clear":
     var mapped = ["action", "name=\(command)"]

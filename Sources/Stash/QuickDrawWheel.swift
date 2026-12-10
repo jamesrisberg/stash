@@ -69,7 +69,7 @@ final class WheelWindow: HUDPanelWindow {
     }
 }
 
-/// The quick-draw wheel (⌃⌥M). Hold the hotkey: the favourites ring the pointer; release over
+/// The quick-draw wheel (⌃⌥G). Hold the hotkey: the favourites ring the pointer; release over
 /// one to paste it, over the hub to search, anywhere else to close. Tapping the hotkey (the
 /// pointer is still on the hub) opens the search. In the search the hub is a field, the ring
 /// holds up to twelve matches as you type, a click or ↩ pastes. Typing while the wheel is open

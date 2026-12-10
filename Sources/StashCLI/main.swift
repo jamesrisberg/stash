@@ -39,7 +39,7 @@ usage: stash <command> [key=value ...]
   snippets favorite id= [on=0] [index=] star (or unstar) for the wheel; index= moves it (1 = top)
   snippets favorites                   the wheel's favourites, in order
   snippets save-clip [index=1] [name=] [keyword=] [favorite=1]   save a history image into the folder
-  wheel [query] | wheel hide           open the quick-draw wheel (⌃⌥M) at the pointer, or close it
+  wheel [query] | wheel hide           open the quick-draw wheel (⌃⌥G) at the pointer, or close it
   settings get [key=]  |  settings set key=value ...
   watch [events=state]         stream events (Ctrl-C to stop)
 

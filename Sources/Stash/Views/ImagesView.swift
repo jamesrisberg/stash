@@ -80,7 +80,7 @@ struct ImagesView: View {
 
     @ViewBuilder private var grid: some View {
         if snippets.imageFolder == nil {
-            empty("Choose your image folder", "Its images and GIFs show here. Give each a codename to paste it by typing, and star up to \(model.settings.favoriteLimit) for the quick-draw wheel (⌃⌥M).", symbol: "photo.on.rectangle.angled")
+            empty("Choose your image folder", "Its images and GIFs show here. Give each a codename to paste it by typing, and star up to \(model.settings.favoriteLimit) for the quick-draw wheel (⌃⌥G).", symbol: "photo.on.rectangle.angled")
         } else if snippets.library.isEmpty && snippets.missingImages.isEmpty {
             empty("No images yet", "Add images or GIFs to the folder, or save one from Stash's history (right-click > Save to Quick Draw…).", symbol: "photo")
         } else {

@@ -57,7 +57,7 @@
       "default": 8,
       "min": 1,
       "max": 12,
-      "help": "How many favourites the quick-draw wheel (⌃⌥M) holds (1-12)."
+      "help": "How many favourites the quick-draw wheel (⌃⌥G) holds (1-12)."
     }
   ]
 }

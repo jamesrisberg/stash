@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var wheel: QuickDrawWheel!
     static let hotKey = HUDHotKey(key: "v", modifiers: ["control", "option"])
     /// The quick-draw wheel: hold, point, release.
-    static let wheelHotKey = HUDHotKey(key: "m", modifiers: ["control", "option"])
+    static let wheelHotKey = HUDHotKey(key: "g", modifiers: ["control", "option"])
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         HUDEditMenu.install(appName: "Stash")
@@ -100,7 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if !AppEnvironment.noHotKeys,
                HUDHotKeyCenter.shared.register(Self.wheelHotKey, onPress: { [weak self] in self?.wheel.hotKeyPressed() },
                                                onRelease: { [weak self] in self?.wheel.hotKeyReleased() }) == nil {
-                model.flash("⌃⌥M is taken by another app; open Quick Draw from the menu bar icon", seconds: 8)
+                model.flash("⌃⌥G is taken by another app; open Quick Draw from the menu bar icon", seconds: 8)
             }
         }
 
@@ -247,7 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         compact.tag = Tag.compact.rawValue
         menu.addItem(compact)
         menu.addItem(NSMenuItem(title: "Snippets…", action: #selector(openSnippets), keyEquivalent: ""))
-        let quickDraw = NSMenuItem(title: "Quick Draw", action: #selector(openWheel), keyEquivalent: "m")
+        let quickDraw = NSMenuItem(title: "Quick Draw", action: #selector(openWheel), keyEquivalent: "g")
         quickDraw.keyEquivalentModifierMask = [.control, .option]
         menu.addItem(quickDraw)
         menu.addItem(.separator())

@@ -11,7 +11,7 @@ All notable changes to Stash are documented here. The format follows
   images and GIFs codenames. Typing a codename pastes the image as the file itself, so chat apps
   upload it and a GIF stays animated. Renaming or moving a file inside the folder keeps its
   codename.
-- The quick-draw wheel: hold ⌃⌥M and your favourite snippets and images ring the pointer; release
+- The quick-draw wheel: hold ⌃⌥G and your favourite snippets and images ring the pointer; release
   over one to paste it, or over Search to type, with the matches filling the ring as you go.
   Star up to 8 favourites (the `favoriteLimit` setting, up to 12).
 - Save to Quick Draw…: right-click an image in the history to save it into the image folder with

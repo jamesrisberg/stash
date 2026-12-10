@@ -8,7 +8,7 @@ Stash lives in the menu bar (no Dock icon) and keeps a searchable history of wha
 text, rich text, images, files and links, with pinned clips and a compact strip of the last
 five. It also keeps your snippets: text, and the images and GIFs in a folder you choose, each
 with a codename. MacHUD's search bar can insert them, typing a keyword or codename can paste
-it, and the quick-draw wheel (hold ⌃⌥M) puts your favourites around the pointer. On its own it shows its panel from the menu bar icon or ⌃⌥V; inside MacHUD it is a hover
+it, and the quick-draw wheel (hold ⌃⌥G) puts your favourites around the pointer. On its own it shows its panel from the menu bar icon or ⌃⌥V; inside MacHUD it is a hover
 button in the tool dock (order 2, after Scratch) whose panel slides out while the pointer is
 over it. It also offers a desktop widget, Latest Clips, that MacHUD can place on your desktop.
 
@@ -30,7 +30,7 @@ the `stash` command onto your PATH and launches it.
 | Key | Does |
 |---|---|
 | ⌃⌥V | show or hide the panel; the search field has focus, so just type |
-| ⌃⌥M (hold) | the quick-draw wheel: release on a favourite to paste it (see [Images](#images-and-the-quick-draw-wheel)) |
+| ⌃⌥G (hold) | the quick-draw wheel: release on a favourite to paste it (see [Images](#images-and-the-quick-draw-wheel)) |
 | ↑ ↓ | move |
 | ↩ | paste into the app you were in |
 | ⌘C | copy only |
@@ -91,11 +91,11 @@ Its images and GIFs, subfolders included, show there as a grid.
   it and a GIF stays animated; apps that only take pictures get its pixels.
 - **Favourites**: the star on an image, or on a text snippet's editor, puts it on the wheel, up to
   8 (the `favoriteLimit` setting, 1-12).
-- **The wheel**: hold ⌃⌥M and your favourites ring the pointer. Release over one to paste it into
-  the app you are in. Release over **Search** in the middle (or just tap ⌃⌥M) to search: type, and
+- **The wheel**: hold ⌃⌥G and your favourites ring the pointer. Release over one to paste it into
+  the app you are in. Release over **Search** in the middle (or just tap ⌃⌥G) to search: type, and
   up to twelve matches (text snippets, named images, and images not named yet) fill the ring as
   you go; click one, or ↩ for the one lit, to paste it. Typing while the wheel is open starts a
-  search too; ←/→ and Tab move around the ring; esc, a click outside, or ⌃⌥M again closes it.
+  search too; ←/→ and Tab move around the ring; esc, a click outside, or ⌃⌥G again closes it.
   **Quick Draw** in the menu opens it without the hotkey.
 - **Save to Quick Draw…**: right-click an image in the history (a picture you copied in a browser
   or a screenshot, or a copied image file) to save it into the folder with a name and a codename,

@@ -210,10 +210,10 @@ struct SnippetsView: View {
             if let message = state.message {
                 Label(message, systemImage: "info.circle").lineLimit(1)
             } else if state.tab == .images && !model.settings.snippetExpansion {
-                Label("Codenames paste as you type once \u{201C}Expand keywords as I type\u{201D} is on. The wheel (⌃⌥M) works either way.",
+                Label("Codenames paste as you type once \u{201C}Expand keywords as I type\u{201D} is on. The wheel (⌃⌥G) works either way.",
                       systemImage: "keyboard")
             } else if state.tab == .images {
-                Label("Type a codename to paste its image, or hold ⌃⌥M for the wheel.", systemImage: "keyboard.badge.ellipsis")
+                Label("Type a codename to paste its image, or hold ⌃⌥G for the wheel.", systemImage: "keyboard.badge.ellipsis")
             } else if !model.settings.snippetExpansion {
                 Label("Keyword expansion is off. Find snippets in MacHUD's search bar.", systemImage: "keyboard")
             } else if snippets.expansionActive {
@@ -360,7 +360,7 @@ struct SnippetEditor: View {
                         Image(systemName: favorite ? "star.fill" : "star").foregroundStyle(favorite ? Color.yellow : Color.secondary)
                     }
                     .controlSize(.small)
-                    .help(favorite ? "Take off the quick-draw wheel" : "Put on the quick-draw wheel (⌃⌥M)")
+                    .help(favorite ? "Take off the quick-draw wheel" : "Put on the quick-draw wheel (⌃⌥G)")
                 }
                 Button(isNew ? "Discard" : "Delete", role: .destructive, action: delete).controlSize(.small)
                 Button("Save") { save(draft) }

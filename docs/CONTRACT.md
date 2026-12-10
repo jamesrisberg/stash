@@ -165,7 +165,7 @@ The history keeps a copied GIF's own bytes (`com.compuserve.gif`) as the clip's 
 and a TIFF.
 
 The quick-draw wheel is a keyable panel that never activates Stash (`xyz.machud.stash.wheel`,
-above floating HUD panels), opened by ⌃⌥M (press opens, release acts), **Quick Draw** in the
+above floating HUD panels), opened by ⌃⌥G (press opens, release acts), **Quick Draw** in the
 menu, or `snippets wheel`. Items sit on one ring clockwise from the top; the hub is the search.
 The paste goes to the frontmost app 0.12 s after the wheel closes.
 
@@ -183,7 +183,7 @@ See [menu bar consolidation](https://github.com/jamesrisberg/hudkit/blob/main/do
 |---|---|---|
 | `STASH_HOME` | app | base directory for history, blobs, snippets, preferences and frames. |
 | `STASH_SOCKET` | app, CLI | socket name or absolute path instead of `stash` |
-| `STASH_NO_HOTKEYS` | app | `1` skips registering ⌃⌥V and ⌃⌥M |
+| `STASH_NO_HOTKEYS` | app | `1` skips registering ⌃⌥V and ⌃⌥G |
 | `STASH_PASTEBOARD` | app | watch and write a private named pasteboard; simulated ⌘V is disabled then |
 | `STASH_LOG_KEY_TARGET` | app | `1` logs, while expansion is on, the app each key goes to (process and bundle id, never what was typed), to check attribution |
 | `STASH_INTEGRATION` | tests | `1` runs the general-pasteboard integration test |

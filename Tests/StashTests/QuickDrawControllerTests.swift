@@ -194,6 +194,17 @@ final class QuickDrawControllerTests: XCTestCase {
         XCTAssertTrue((reply["warning"] as? String)?.contains("before it is finished") ?? false, "\(reply)")
     }
 
+    func testAPasteWithoutAccessibilityAsksForIt() throws {
+        trusted = false
+        var asked = 0
+        snippets.onAccessibilityMissing = { asked += 1 }
+        try snippets.nameImage(path: "cat.gif", keyword: ";cat")
+        type(";cat")
+        XCTAssertEqual(asked, 1)
+        XCTAssertTrue(driver.log.contains("write-image:cat.gif"), "the image is still left on the clipboard")
+        XCTAssertEqual(call("expansion")["accessibility"] as? Bool, false)
+    }
+
     func testFolderAction() throws {
         let reply = call("folder")
         XCTAssertEqual(reply["images"] as? Int, 2)

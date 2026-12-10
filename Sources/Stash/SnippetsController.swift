@@ -63,6 +63,8 @@ final class SnippetsController: ObservableObject {
     /// Opens the quick-draw wheel (`wheel`), searching for the query when one is given; closes
     /// it with nil. Set by the app.
     var showWheel: ((_ query: String?, _ open: Bool) -> Void)?
+    /// A paste was wanted but Stash lacks Accessibility (the app asks for it). Set by the app.
+    var onAccessibilityMissing: (() -> Void)?
     /// Finds a history clip for `save-clip` (by `index=` or `id=`) and its blob. Set by the app.
     var clipLookup: ((_ args: [String: String]) throws -> (Clip, URL?))?
     /// Watches the image folder; off in tests, which call `rescanImages()`.
@@ -301,6 +303,7 @@ final class SnippetsController: ObservableObject {
 
     @discardableResult
     private func insert(_ payload: SnippetPayload, deleting deleteCount: Int) -> SnippetInserter.Method {
+        if canSimulatePaste() && !isTrusted() { onAccessibilityMissing?() }
         // Text that cannot be pasted is typed (the inserter's own fallback); an image that cannot
         // be pasted is left on the clipboard, and said so.
         let canPaste = payload.text != nil ? canSimulatePaste() : canSimulatePaste() && isTrusted()
@@ -508,7 +511,7 @@ final class SnippetsController: ObservableObject {
         guard let showWheel else { throw HUDControlError.invalid("the wheel is unavailable") }
         let hide = args["hide"] != nil || args["state"] == "hide"
         showWheel(hide ? nil : args["query"], !hide)
-        return ["ok": true, "shown": !hide]
+        return ["ok": true, "shown": !hide, "accessibility": isTrusted()]
     }
 
     /// Pastes the expanded snippet into the frontmost app: `{pasted: true}`, or the text copied
@@ -571,7 +574,8 @@ final class SnippetsController: ObservableObject {
             try setExpansion(on)
         }
         let on = model.settings.snippetExpansion
-        var reply: [String: Any] = ["ok": true, "expansion": on ? "on" : "off", "active": on && (tap?.isActive ?? false)]
+        var reply: [String: Any] = ["ok": true, "expansion": on ? "on" : "off", "active": on && (tap?.isActive ?? false),
+                                    "accessibility": isTrusted()]
         if on, !isTrusted() { reply["hint"] = "grant Accessibility to Stash to expand keywords" }
         return reply
     }

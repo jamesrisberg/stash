@@ -69,6 +69,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.panel.hide()
             self?.showSnippetsWindow().save(clip)
         }
+        // A wheel pick or a typed codename that cannot paste asks for Accessibility (once a launch).
+        var askedForAccessibility = false
+        snippets.onAccessibilityMissing = { [weak self] in
+            self?.model.flash("Grant Stash Accessibility to paste (menu bar icon > Grant Accessibility…)", seconds: 8)
+            guard !askedForAccessibility, !AppEnvironment.isIsolated else { return }
+            askedForAccessibility = true
+            Paster.requestAccess()
+        }
         if demo {
             DemoSnippets.seed(snippets)
             DemoImages.seed(snippets, in: model.directory)

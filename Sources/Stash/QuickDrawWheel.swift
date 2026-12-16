@@ -83,8 +83,13 @@ final class QuickDrawWheel: NSObject, NSWindowDelegate {
     static let tapTime: TimeInterval = 0.25
     /// How long a paste waits for ⌃ and ⌥ to come up (else ⌘V would arrive as ⌃⌥⌘V).
     static let modifierWait: TimeInterval = 1.0
+    /// How long all chord modifiers stay up after being held before the wheel closes itself
+    /// (safety net if a host holding the chord crashes and never sends `phase=release`).
+    static let modifierReleaseGrace: TimeInterval = 0.15
+    private static let chordModifiers: NSEvent.ModifierFlags = [.control, .option, .command, .shift]
 
     let state = WheelState()
+    var modifierFlags: () -> NSEvent.ModifierFlags = { NSEvent.modifierFlags }
     private let snippets: SnippetsController
     private var window: WheelWindow?
     private var backdrop: HUDSoftBackdropView?
@@ -96,6 +101,8 @@ final class QuickDrawWheel: NSObject, NSWindowDelegate {
     private var globalClickMonitor: Any?
     private var images: [String: NSImage] = [:]
     private var pressedAt: Date?
+    private var sawHoldModifiers = false
+    private var holdModifiersUpSince: TimeInterval?
 
     init(snippets: SnippetsController) {
         self.snippets = snippets
@@ -150,6 +157,8 @@ final class QuickDrawWheel: NSObject, NSWindowDelegate {
         }
         state.mode = mode
         state.query = ""
+        sawHoldModifiers = mode == .hold && !modifierFlags().intersection(Self.chordModifiers).isEmpty
+        holdModifiersUpSince = nil
         if let query { startSearch(query) } else { refreshBackdrop() }
         guard present else { return }
         window.alphaValue = 1
@@ -164,6 +173,8 @@ final class QuickDrawWheel: NSObject, NSWindowDelegate {
         state.query = ""
         state.results = []
         state.highlight = .none
+        sawHoldModifiers = false
+        holdModifiersUpSince = nil
         images.removeAll()
     }
 
@@ -216,7 +227,7 @@ final class QuickDrawWheel: NSObject, NSWindowDelegate {
     private func startTracking() {
         stopTracking()
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateHighlight(force: false) }
+            MainActor.assumeIsolated { self?.tickTracking() }
         }
         RunLoop.main.add(timer, forMode: .common)
         tracker = timer
@@ -241,6 +252,30 @@ final class QuickDrawWheel: NSObject, NSWindowDelegate {
         if let globalClickMonitor { NSEvent.removeMonitor(globalClickMonitor) }
         clickMonitor = nil
         globalClickMonitor = nil
+    }
+
+    private func tickTracking() {
+        checkHoldModifiers(now: ProcessInfo.processInfo.systemUptime)
+        guard isOpen else { return }
+        updateHighlight(force: false)
+    }
+
+    /// Safety net for a hold session: if chord modifiers were seen held and have all returned to up
+    /// past `modifierReleaseGrace`, close the wheel so a crashed host never leaves it stuck open.
+    func checkHoldModifiers(now: TimeInterval) {
+        guard isOpen, state.mode == .hold else { return }
+        let held = modifierFlags().intersection(Self.chordModifiers)
+        if !held.isEmpty {
+            sawHoldModifiers = true
+            holdModifiersUpSince = nil
+            return
+        }
+        guard sawHoldModifiers else { return }
+        if let since = holdModifiersUpSince {
+            if now - since >= Self.modifierReleaseGrace { close() }
+        } else {
+            holdModifiersUpSince = now
+        }
     }
 
     /// Follows the pointer. While searching, the keyboard's highlight stays until the pointer moves.

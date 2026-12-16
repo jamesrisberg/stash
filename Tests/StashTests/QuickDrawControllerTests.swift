@@ -329,6 +329,61 @@ final class QuickDrawControllerTests: XCTestCase {
         XCTAssertEqual(send(host, "action", ["name": "wheel", "phase": "hold"])["ok"] as? Bool, false)
     }
 
+    func testWheelHideFlagParsesBooleanStrings() {
+        let (host, panel) = makeHost()
+        defer { panel.panel.orderOut(nil) }
+        var received: [Bool] = []
+        host.wheelHandler = { _, _, hide in
+            received.append(hide)
+            return ["ok": true, "hide": hide]
+        }
+
+        XCTAssertEqual(send(host, "action", ["name": "wheel", "hide": "0"])["hide"] as? Bool, false)
+        XCTAssertEqual(send(host, "action", ["name": "wheel", "hide": "false"])["hide"] as? Bool, false)
+        XCTAssertEqual(send(host, "action", ["name": "wheel", "hide": "1"])["hide"] as? Bool, true)
+        XCTAssertEqual(send(host, "action", ["name": "wheel", "hide": "true"])["hide"] as? Bool, true)
+        XCTAssertEqual(send(host, "action", ["name": "wheel", "hide": "maybe"])["ok"] as? Bool, false)
+        XCTAssertEqual(received, [false, false, true, true])
+    }
+
+    func testBarePanelToggleUnparksParkedPanel() throws {
+        let (host, panel) = makeHost()
+        defer { panel.panel.orderOut(nil) }
+        try host.setPanelMode(ControlHost.panelID, mode: .parked)
+        XCTAssertEqual(panel.mode, .parked)
+        XCTAssertTrue(panel.isShown)
+
+        let reply = send(host, "panel", ["id": ControlHost.panelID, "action": "toggle"])
+        XCTAssertEqual(reply["ok"] as? Bool, true, "\(reply)")
+        XCTAssertNotEqual(panel.mode, .parked, "bare toggle must unpark a parked panel, not hide it")
+        XCTAssertTrue(panel.isShown)
+    }
+
+    func testWheelHoldClosesWhenModifiersReturnToUpAfterBeingHeld() {
+        let wheel = QuickDrawWheel(snippets: snippets)
+        defer { wheel.close() }
+        var held: NSEvent.ModifierFlags = []
+        wheel.modifierFlags = { held }
+
+        // Open in hold mode with no modifiers yet: safety net stays idle.
+        wheel.hotKeyPressed()
+        XCTAssertTrue(wheel.isOpen)
+        wheel.checkHoldModifiers(now: 1.0)
+        wheel.checkHoldModifiers(now: 5.0)
+        XCTAssertTrue(wheel.isOpen, "never saw modifiers down: does not close synthetic holds")
+
+        // Modifiers seen down, then released: stays open briefly during release grace, then closes.
+        held = [.control, .option]
+        wheel.checkHoldModifiers(now: 6.0)
+        XCTAssertTrue(wheel.isOpen)
+
+        held = []
+        wheel.checkHoldModifiers(now: 6.05)
+        XCTAssertTrue(wheel.isOpen, "grace window allows normal phase=release to arrive first")
+        wheel.checkHoldModifiers(now: 6.05 + QuickDrawWheel.modifierReleaseGrace + 0.01)
+        XCTAssertFalse(wheel.isOpen, "modifiers all up past grace closes a stranded hold wheel")
+    }
+
     func testCommandHotKeysReportsManifestShortcutsInHello() throws {
         let (host, panel) = makeHost()
         defer { panel.panel.orderOut(nil) }

@@ -164,6 +164,7 @@ final class ControlHost: HUDPanelHost {
 
     func showPanel(_ id: String) throws { try check(id); routed { panel.show() } }
     func hidePanel(_ id: String) throws { try check(id); routed { panel.hide() } }
+    func togglePanel(_ id: String) throws { try check(id); routed { panel.toggle() } }
 
     /// MacHUD's dock: `from=`/`anchor=` slide out of the button, `reason=hover` is a quick
     /// fade that never takes focus, `reason=click|summon` focuses the panel.
@@ -268,7 +269,15 @@ final class ControlHost: HUDPanelHost {
                 } else {
                     phase = nil
                 }
-                let hide = args["hide"] != nil || args["state"] == "hide"
+                let hide: Bool
+                if let raw = args["hide"] {
+                    guard let flag = StashSettings.bool(raw) else {
+                        throw HUDControlError.invalid("hide must be true or false")
+                    }
+                    hide = flag
+                } else {
+                    hide = args["state"] == "hide"
+                }
                 done(wheelHandler(phase, args["query"], hide))
             case "insert-snippet":
                 // Action shim for `snippets insert` so search results and commands can invoke it.

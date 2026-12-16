@@ -6,6 +6,8 @@ All notable changes to Stash are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
 ### Added
 - Commands for MacHUD's search bar and Shortcuts page: Show Stash (`⌃⌥V`), Quick Draw (`⌃⌥G`, hold), Open Quick Draw, Open Stash Snippets, Paste Latest Clip, and Clear Clipboard History (with confirmation).
 - Snippets and Quick Draw images (with thumbnails) now appear directly in MacHUD's ⌘Space search results (`search` verb).

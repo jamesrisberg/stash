@@ -88,6 +88,12 @@ public enum QuickDraw {
     /// Within a rank favourites come first, then named items, then by title. An empty query lists
     /// the favourites, then everything else named, then the rest.
     public static func search(_ items: [QuickDrawItem], query: String, limit: Int = searchLimit) -> [QuickDrawItem] {
+        searchScored(items, query: query, limit: limit).map(\.item)
+    }
+
+    /// Matches for `query`, best first, with a 0...1 relevance score (nil when `query` is empty)
+    /// for cross-app ranking in MacHUD's search bar.
+    public static func searchScored(_ items: [QuickDrawItem], query: String, limit: Int = searchLimit) -> [(item: QuickDrawItem, score: Double?)] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let scored: [(Int, QuickDrawItem)] = items.compactMap { item in
             guard !q.isEmpty else { return (0, item) }
@@ -99,7 +105,15 @@ public enum QuickDraw {
             if a.1.keyword.isEmpty != b.1.keyword.isEmpty { return !a.1.keyword.isEmpty }
             return a.1.title.localizedCaseInsensitiveCompare(b.1.title) == .orderedAscending
         }
-        return Array(sorted.prefix(max(0, limit)).map(\.1))
+        let tierScores = [1.0, 0.94, 0.88, 0.82, 0.74, 0.66, 0.58]
+        return sorted.prefix(max(0, limit)).enumerated().map { index, pair in
+            guard !q.isEmpty else { return (pair.1, nil) }
+            let base = tierScores.indices.contains(pair.0) ? tierScores[pair.0] : 0.5
+            let favoriteBoost = (pair.1.isFavorite && pair.0 > 0) ? 0.02 : 0.0
+            let decay = index == 0 ? 0.0 : min(0.04, Double(index) * 0.002)
+            let normalized = max(0.0, min(1.0, base + favoriteBoost - decay))
+            return (pair.1, normalized)
+        }
     }
 
     private static func score(_ item: QuickDrawItem, _ q: String) -> Int? {

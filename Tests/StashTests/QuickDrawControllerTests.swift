@@ -212,4 +212,145 @@ final class QuickDrawControllerTests: XCTestCase {
         XCTAssertEqual(call("folder", "path=")["folder"] as? String, "")
         XCTAssertEqual(snippets.library, [])
     }
+
+    private func makeHost() -> (ControlHost, PanelController) {
+        let panel = PanelController(model: model, frames: nil)
+        let host = ControlHost(model: model, panel: panel) { _, _ in ["ok": true] }
+        host.snippets = snippets
+        return (host, panel)
+    }
+
+    private func send(_ host: ControlHost, _ verb: String, _ args: [String: String] = [:]) -> [String: Any] {
+        var reply: [String: Any] = [:]
+        host.router.handle(verb, args: args) { reply = $0 }
+        return reply
+    }
+
+    func testSearchVerbReturnsSnippetsAndQuickDrawImagesWithAbsolutePaths() throws {
+        try snippets.nameImage(path: "cat.gif", keyword: ";cat", name: "Grumpy Cat")
+        let (host, panel) = makeHost()
+        defer { panel.panel.orderOut(nil) }
+
+        let hello = send(host, "hello")
+        let verbs = try XCTUnwrap(hello["verbs"] as? [String])
+        XCTAssertTrue(verbs.contains(HUDControlRouter.searchVerb))
+
+        // Text snippet search + executing the returned HUDSearchResult request inserts it.
+        let sigReply = send(host, "search", ["q": "sig", "limit": "5"])
+        XCTAssertEqual(sigReply["ok"] as? Bool, true, "\(sigReply)")
+        let sigRows = try XCTUnwrap(sigReply["results"] as? [[String: Any]]).map(HUDSearchResult.decode)
+        let sigRow = try XCTUnwrap(sigRows.first)
+        XCTAssertNil(sigRow.problem)
+        XCTAssertEqual(sigRow.kind, "snippet")
+        XCTAssertEqual(sigRow.action, "insert-snippet")
+        XCTAssertEqual(sigRow.args["id"], "sig")
+        XCTAssertNil(sigRow.image)
+        XCTAssertEqual(sigRow.score, 1.0)
+
+        let sigReq = try sigRow.request()
+        let insertReply = send(host, sigReq.verb, sigReq.args)
+        XCTAssertEqual(insertReply["ok"] as? Bool, true, "\(insertReply)")
+        XCTAssertEqual(insertReply["pasted"] as? Bool, true)
+
+        // Named image snippet returns absolute image path.
+        let catReply = send(host, "search", ["q": "cat", "limit": "5"])
+        let catRows = try XCTUnwrap(catReply["results"] as? [[String: Any]]).map(HUDSearchResult.decode)
+        let catRow = try XCTUnwrap(catRows.first)
+        XCTAssertNil(catRow.problem)
+        XCTAssertEqual(catRow.kind, "image")
+        XCTAssertEqual(catRow.image, folder.appending(path: "cat.gif").standardizedFileURL.path(percentEncoded: false))
+        XCTAssertEqual(catRow.action, "insert-snippet")
+        XCTAssertEqual(catRow.args["id"], snippets.imageSnippet(path: "cat.gif")?.id)
+        let catScore = try XCTUnwrap(catRow.score)
+        XCTAssertTrue((0...1).contains(catScore))
+
+        // Unnamed Quick Draw image also appears with absolute image path and file:<path> id.
+        let dogReply = send(host, "search", ["q": "dog", "limit": "5"])
+        let dogRows = try XCTUnwrap(dogReply["results"] as? [[String: Any]]).map(HUDSearchResult.decode)
+        let dogRow = try XCTUnwrap(dogRows.first)
+        XCTAssertNil(dogRow.problem)
+        XCTAssertEqual(dogRow.kind, "image")
+        XCTAssertEqual(dogRow.image, folder.appending(path: "reactions/dog.png").standardizedFileURL.path(percentEncoded: false))
+        XCTAssertEqual(dogRow.args["id"], "file:reactions/dog.png")
+
+        // Empty query returns results without crashing and respects limit.
+        let capped = send(host, "search", ["q": "", "limit": "2"])
+        XCTAssertEqual((capped["results"] as? [[String: Any]])?.count, 2)
+        XCTAssertEqual(send(host, "search", ["q": "cat", "limit": "0"])["ok"] as? Bool, false)
+    }
+
+    func testWheelHoldActionIsIdempotentForPressAndRelease() throws {
+        let (host, panel) = makeHost()
+        defer { panel.panel.orderOut(nil) }
+        let wheel = QuickDrawWheel(snippets: snippets)
+        defer { wheel.close() }
+        host.wheelHandler = { phase, query, hide in
+            switch phase {
+            case .press:
+                wheel.hotKeyPressed()
+                return ["ok": true, "phase": "press", "open": wheel.isOpen]
+            case .release:
+                wheel.hotKeyReleased()
+                return ["ok": true, "phase": "release", "open": wheel.isOpen]
+            case nil:
+                if hide { wheel.close() } else { wheel.open(mode: query == nil ? .click : .search, query: query) }
+                return ["ok": true, "shown": !hide, "open": wheel.isOpen]
+            }
+        }
+
+        // Release without prior press is a no-op.
+        let strayRelease = send(host, "action", ["name": "wheel", "phase": "release"])
+        XCTAssertEqual(strayRelease["ok"] as? Bool, true)
+        XCTAssertFalse(wheel.isOpen)
+
+        // Press opens in hold mode; repeated press while held is a no-op (stays open in hold).
+        let press1 = send(host, "action", ["name": "wheel", "phase": "press"])
+        XCTAssertEqual(press1["ok"] as? Bool, true)
+        XCTAssertTrue(wheel.isOpen)
+        XCTAssertEqual(wheel.state.mode, .hold)
+
+        let press2 = send(host, "action", ["name": "wheel", "phase": "press"])
+        XCTAssertEqual(press2["ok"] as? Bool, true)
+        XCTAssertTrue(wheel.isOpen)
+        XCTAssertEqual(wheel.state.mode, .hold)
+
+        // Release transitions out of hold (quick release opens search, or closes after tapTime).
+        let release1 = send(host, "action", ["name": "wheel", "phase": "release"])
+        XCTAssertEqual(release1["ok"] as? Bool, true)
+        XCTAssertNotEqual(wheel.state.mode, .hold)
+
+        // Second release is a no-op.
+        let modeAfterRelease = wheel.state.mode
+        let release2 = send(host, "action", ["name": "wheel", "phase": "release"])
+        XCTAssertEqual(release2["ok"] as? Bool, true)
+        XCTAssertEqual(wheel.state.mode, modeAfterRelease)
+
+        // Bad phase is rejected.
+        XCTAssertEqual(send(host, "action", ["name": "wheel", "phase": "hold"])["ok"] as? Bool, false)
+    }
+
+    func testCommandHotKeysReportsManifestShortcutsInHello() throws {
+        let (host, panel) = makeHost()
+        defer { panel.panel.orderOut(nil) }
+        var chords: [HUDHotKey] = []
+        var nextID: UInt32 = 1
+        let fake = HUDCommandHotKeys.Registrar(
+            register: { key, _, _ in chords.append(key); defer { nextID += 1 }; return nextID },
+            unregister: { _ in }
+        )
+        let hostFile = root.appending(path: "host.json")
+        let keys = HUDCommandHotKeys(runner: HUDCommandRunner(router: host.router),
+                                     enabled: true, hostURL: hostFile, registrar: fake)
+        host.router.commandHotKeys = keys
+        keys.evaluate()
+
+        let hello = send(host, "hello")
+        let state = try XCTUnwrap(HUDCommandHotKeys.State(reply: hello))
+        XCTAssertEqual(state.registered, ["toggle", "wheel"])
+        XCTAssertFalse(state.hosted)
+        XCTAssertEqual(chords.map(\.canonical), [
+            HUDHotKey(key: "v", modifiers: ["control", "option"]).canonical,
+            HUDHotKey(key: "g", modifiers: ["control", "option"]).canonical,
+        ])
+    }
 }

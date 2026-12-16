@@ -64,11 +64,35 @@ final class ManifestTests: XCTestCase {
     @MainActor
     func testBuiltinManifestMatchesTheShippedOne() throws {
         let shipped = try HUDManifest.decode(Data(contentsOf: resources.appending(path: HUDManifest.fileName)))
-        let builtin = ControlHost.builtinManifest
-        XCTAssertEqual(builtin.panels.map(\.id), shipped.panels.map(\.id))
-        let a = try JSONSerialization.data(withJSONObject: shipped.panels.map(\.json), options: .sortedKeys)
-        let b = try JSONSerialization.data(withJSONObject: builtin.panels.map(\.json), options: .sortedKeys)
-        XCTAssertEqual(String(decoding: b, as: UTF8.self), String(decoding: a, as: UTF8.self))
+        XCTAssertEqual(ControlHost.builtinManifest, shipped)
+    }
+
+    /// Every command is valid (HUDKit's rules: ids, one panel or action, an action listed in the
+    /// panel's `verbs`, hotkeys) and names an action `performAction` handles. Static on purpose:
+    /// a test never runs a command, since a real one may act on the user's Mac.
+    @MainActor
+    func testCommandsAreValidAndHandled() throws {
+        let manifest = try HUDManifest.decode(Data(contentsOf: resources.appending(path: HUDManifest.fileName)))
+        try manifest.validate()
+        XCTAssertEqual(manifest.usableCommands.count, manifest.commands.count)
+        XCTAssertFalse(manifest.commands.isEmpty)
+        for command in manifest.commands {
+            if let action = command.action {
+                XCTAssertTrue(ControlHost.actions.contains(action), "command \(command.id): performAction does not handle \(action)")
+            }
+        }
+        let toggle = try XCTUnwrap(manifest.command(id: "toggle"))
+        XCTAssertEqual(toggle.panel, ControlHost.panelID)
+        XCTAssertEqual(toggle.hotkey?.canonical, HUDHotKey(key: "v", modifiers: ["control", "option"]).canonical)
+        let wheel = try XCTUnwrap(manifest.command(id: "wheel"))
+        XCTAssertEqual(wheel.action, "wheel")
+        XCTAssertEqual(wheel.trigger, .hold)
+        XCTAssertFalse(wheel.palette)
+        XCTAssertEqual(wheel.hotkey?.canonical, HUDHotKey(key: "g", modifiers: ["control", "option"]).canonical)
+        let clear = try XCTUnwrap(manifest.command(id: "clear-history"))
+        XCTAssertEqual(clear.action, "clear")
+        XCTAssertTrue(clear.confirm)
+        XCTAssertEqual(manifest.search, HUDSearchSpec(title: "Snippets & Quick Draw"))
     }
 
     func testInfoPlist() throws {

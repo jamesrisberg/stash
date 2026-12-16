@@ -12,9 +12,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var snippets: SnippetsController!
     private var snippetsWindow: SnippetsWindow?
     private var wheel: QuickDrawWheel!
-    static let hotKey = HUDHotKey(key: "v", modifiers: ["control", "option"])
-    /// The quick-draw wheel: hold, point, release.
-    static let wheelHotKey = HUDHotKey(key: "g", modifiers: ["control", "option"])
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         HUDEditMenu.install(appName: "Stash")
@@ -88,6 +85,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         widgets = ClipsWidget.makeHost(model: model, manifest: control.manifest)
         control.router.widgetHost = widgets
         control.snippets = snippets
+        control.wheelHandler = { [weak self] phase, query, hide in
+            guard let wheel = self?.wheel else { return ["ok": false, "error": "the wheel is unavailable"] }
+            switch phase {
+            case .press:
+                wheel.hotKeyPressed()
+                return ["ok": true, "phase": "press", "open": wheel.isOpen]
+            case .release:
+                wheel.hotKeyReleased()
+                return ["ok": true, "phase": "release", "open": wheel.isOpen]
+            case nil:
+                if hide { wheel.close() } else { wheel.open(mode: query == nil ? .click : .search, query: query) }
+                return ["ok": true, "shown": !hide, "open": wheel.isOpen]
+            }
+        }
+        control.openSnippetsHandler = { [weak self] in self?.showSnippets() }
         // A snapshot run only draws: no control socket (a running app owns that name), no
         // announcement, no clipboard watcher (it would record into the real history beside the
         // running app), no hotkey, no menu bar item.
@@ -103,13 +115,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // menuBar.consumed is kept in <data directory>/menubar.json, so STASH_HOME isolates it too.
             HUDStatusItemPolicy.attach(statusItem, appID: control.manifest.id,
                                        store: .home(AppEnvironment.dataDirectory ?? ClipStore.defaultDirectory))
-            if !AppEnvironment.noHotKeys,
-               HUDHotKeyCenter.shared.register(Self.hotKey, onPress: { [weak self] in self?.panel.toggle() }) == nil {
+            // Shortcuts are the manifest's `commands`. MacHUD hosts them while running; on its
+            // own, Stash registers its defaults and runs them through its router.
+            let hotKeys = HUDCommandHotKeys.attach(HUDCommandRunner(router: control.router),
+                                                   enabled: !AppEnvironment.noHotKeys)
+            if hotKeys.failed.contains("toggle") {
                 model.flash("⌃⌥V is taken by another app; use the menu bar icon", seconds: 8)
-            }
-            if !AppEnvironment.noHotKeys,
-               HUDHotKeyCenter.shared.register(Self.wheelHotKey, onPress: { [weak self] in self?.wheel.hotKeyPressed() },
-                                               onRelease: { [weak self] in self?.wheel.hotKeyReleased() }) == nil {
+            } else if hotKeys.failed.contains("wheel") {
                 model.flash("⌃⌥G is taken by another app; open Quick Draw from the menu bar icon", seconds: 8)
             }
         }

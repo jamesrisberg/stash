@@ -7,6 +7,8 @@ All notable changes to Stash are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Commands for MacHUD's search bar and Shortcuts page: Show Stash (`⌃⌥V`), Quick Draw (`⌃⌥G`, hold), Open Quick Draw, Open Stash Snippets, Paste Latest Clip, and Clear Clipboard History (with confirmation).
+- Snippets and Quick Draw images (with thumbnails) now appear directly in MacHUD's ⌘Space search results (`search` verb).
 - Image snippets: choose an image folder on the Snippets window's new Images tab and give its
   images and GIFs codenames. Typing a codename pastes the image as the file itself, so chat apps
   upload it and a GIF stays animated. Renaming or moving a file inside the folder keeps its
@@ -21,6 +23,7 @@ All notable changes to Stash are documented here. The format follows
   pastes image snippets as it does text ones.
 
 ### Changed
+- MacHUD now manages Stash's `⌃⌥V` and `⌃⌥G` shortcuts while running; Stash falls back to its manifest defaults when run standalone (HUDKit contract 0.6).
 - The history keeps a copied GIF as a GIF when the app you copied from provides one, instead of
   only its first frame.
 

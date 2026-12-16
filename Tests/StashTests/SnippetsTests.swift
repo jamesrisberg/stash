@@ -245,6 +245,7 @@ final class SnippetsTests: XCTestCase {
         type("sig", context: .init(secureInput: false, frontmostBundleID: "com.example.vault"))
         type("sig", context: .init(secureInput: false, frontmostBundleID: AppModel.bundleID))
         type("sig", context: .init(secureInput: false, frontmostBundleID: SnippetsController.machudBundleID))
+        type("sig", context: .init(secureInput: false, frontmostBundleID: "xyz.machud.termhud"))
         type("sig", context: .init(secureInput: true, frontmostBundleID: "com.example.editor"))
         XCTAssertTrue(driver.log.isEmpty)
     }

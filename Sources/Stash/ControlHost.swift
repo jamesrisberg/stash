@@ -8,19 +8,42 @@ import StashKit
 @MainActor
 final class ControlHost: HUDPanelHost {
     static let panelID = "history"
-    static let actions = ["show", "hide", "toggle", "paste", "copy", "copy-clip", "search", "list", "pin", "delete", "clear"]
+    static let actions = ["show", "hide", "toggle", "paste", "copy", "copy-clip", "search", "list", "pin", "delete", "clear",
+                          "wheel", "insert-snippet", "open-snippets"]
+    static let verbs = ["show", "hide", "toggle", "frame", "mode", "paste", "copy", "copy-clip", "search", "list", "pin", "delete", "clear",
+                        "wheel", "insert-snippet", "open-snippets"]
 
     /// Used when running outside a bundle (e.g. `swift run`); mirrors Sources/Stash/Resources/machud.json.
     static let builtinManifest = HUDManifest(id: AppModel.bundleID, name: "Stash", socket: "stash", panels: [
         HUDManifest.Panel(id: panelID, title: "Stash", symbol: "list.clipboard",
                           defaultSize: HUDSize(PanelController.fullSize), compactSize: HUDSize(PanelController.compactSize),
                           capabilities: ["providesDrag", HUDTextFeed.capability],
-                          verbs: ["show", "hide", "toggle", "frame", "mode", "paste"],
+                          verbs: verbs,
                           settingsSchema: "settings.json", kind: .hover, order: 2),
         HUDManifest.Panel(id: ClipsWidget.type, title: "Latest Clips", symbol: "doc.on.clipboard", kind: .widget,
                           widget: HUDWidgetSpec(sizes: [.small, .medium], defaultSize: .small, multiple: true,
                                                 settingsSchema: "clips.widget.json")),
-    ])
+    ], commands: [
+        HUDCommand(id: "toggle", title: "Show Stash", help: "Show or hide clipboard history.",
+                   panel: panelID, hotkey: HUDHotKey(key: "v", modifiers: ["control", "option"]),
+                   keywords: ["clipboard", "history", "clips"]),
+        HUDCommand(id: "wheel", title: "Quick Draw",
+                   help: "Hold to open the Quick Draw wheel of favourite snippets and images.",
+                   action: "wheel", hotkey: HUDHotKey(key: "g", modifiers: ["control", "option"]),
+                   trigger: .hold, palette: false),
+        HUDCommand(id: "quick-draw", title: "Open Quick Draw",
+                   help: "Open the Quick Draw wheel of favourite snippets and images.",
+                   action: "wheel", keywords: ["wheel", "snippets", "images", "memes", "gif"]),
+        HUDCommand(id: "snippets", title: "Open Stash Snippets",
+                   help: "Manage text snippets and Quick Draw images.",
+                   action: "open-snippets", keywords: ["snippets", "images", "codename", "quick draw"]),
+        HUDCommand(id: "paste-latest", title: "Paste Latest Clip",
+                   help: "Paste the most recent clipboard item into the frontmost app.",
+                   action: "paste", args: ["index": "1"], keywords: ["clipboard", "paste", "recent"]),
+        HUDCommand(id: "clear-history", title: "Clear Clipboard History",
+                   help: "Remove all unpinned clips from Stash history.",
+                   action: "clear", confirm: true, keywords: ["clipboard", "empty", "erase", "history"]),
+    ], search: HUDSearchSpec(title: "Snippets & Quick Draw"))
 
     let manifest: HUDManifest
     let server: HUDSocketServer
@@ -32,9 +55,12 @@ final class ControlHost: HUDPanelHost {
     private var routerWillPublish = false
     /// New-clip state events: at most one a second, bursts collapse into one trailing event.
     private var throttle = EventThrottle(interval: 1)
-    /// Serves the `snippets` verb (MacHUD's search bar finds and inserts snippets through it).
-    /// Set before `start()`.
+    /// Serves the `snippets` verb (back-compat) and `search` results. Set before `start()`.
     var snippets: SnippetsController?
+    /// Handles `action wheel` (`phase=press|release` for the ⌃⌥G hold command, or click/search open/hide).
+    var wheelHandler: ((_ phase: HUDCommand.Phase?, _ query: String?, _ hide: Bool) -> [String: Any])?
+    /// Handles `action open-snippets` (opens the Snippets & Quick Draw Images window).
+    var openSnippetsHandler: (() -> Void)?
 
     init(model: AppModel, panel: PanelController, paste: @escaping (Clip, Bool) -> [String: Any]) {
         self.model = model
@@ -45,6 +71,9 @@ final class ControlHost: HUDPanelHost {
         self.manifest = manifest
         server = HUDSocketServer(path: manifest.socketPath, label: "stash.socket")
         router = HUDControlRouter(host: self, server: server, manifest: manifest)
+        router.searchHandler = { [weak self] query, reply in
+            reply(self?.searchResults(for: query) ?? [])
+        }
     }
 
     func start() {
@@ -135,6 +164,7 @@ final class ControlHost: HUDPanelHost {
 
     func showPanel(_ id: String) throws { try check(id); routed { panel.show() } }
     func hidePanel(_ id: String) throws { try check(id); routed { panel.hide() } }
+    func togglePanel(_ id: String) throws { try check(id); routed { panel.toggle() } }
 
     /// MacHUD's dock: `from=`/`anchor=` slide out of the button, `reason=hover` is a quick
     /// fade that never takes focus, `reason=click|summon` focuses the panel.
@@ -147,6 +177,11 @@ final class ControlHost: HUDPanelHost {
     func hidePanel(_ id: String, options: [String: String]) throws {
         try check(id)
         routed { panel.hide(HUDPanelTransition(options)) }
+    }
+
+    func togglePanel(_ id: String, options: [String: String]) throws {
+        try check(id)
+        routed { panel.toggle(HUDPanelTransition(options)) }
     }
 
     func setPanelFrame(_ id: String, frame: CGRect) throws {
@@ -223,6 +258,37 @@ final class ControlHost: HUDPanelHost {
                 let all = ["1", "true", "yes"].contains((args["all"] ?? "").lowercased())
                 model.clear(keepPinned: !all)
                 done(["ok": true, "count": model.clips.count])
+            case "wheel":
+                guard let wheelHandler else { throw HUDControlError.invalid("the wheel is unavailable") }
+                let phase: HUDCommand.Phase?
+                if let raw = args["phase"] {
+                    guard let parsed = HUDCommand.Phase(rawValue: raw) else {
+                        throw HUDControlError.invalid("phase must be press or release")
+                    }
+                    phase = parsed
+                } else {
+                    phase = nil
+                }
+                let hide: Bool
+                if let raw = args["hide"] {
+                    guard let flag = StashSettings.bool(raw) else {
+                        throw HUDControlError.invalid("hide must be true or false")
+                    }
+                    hide = flag
+                } else {
+                    hide = args["state"] == "hide"
+                }
+                done(wheelHandler(phase, args["query"], hide))
+            case "insert-snippet":
+                // Action shim for `snippets insert` so search results and commands can invoke it.
+                guard let snippets else { throw HUDControlError.invalid("snippets unavailable") }
+                var forwarded = args
+                forwarded["action"] = "insert"
+                snippets.handle(forwarded, done: done)
+            case "open-snippets":
+                guard let openSnippetsHandler else { throw HUDControlError.invalid("snippets window unavailable") }
+                openSnippetsHandler()
+                done(["ok": true])
             default:
                 throw HUDControlError.invalid("unknown action \(name) (\(Self.actions.joined(separator: ", ")))")
             }
@@ -253,6 +319,62 @@ final class ControlHost: HUDPanelHost {
         }
         if let urls = clip.fileURLs { d["paths"] = urls.map { $0.path(percentEncoded: false) } }
         return d
+    }
+
+    /// Answers MacHUD's `search` verb with matching text snippets and Quick Draw images
+    /// (HUDKit contract 0.6). Missing images are excluded by `snippets.quickDrawItems`.
+    func searchResults(for query: HUDSearchQuery) -> [HUDSearchResult] {
+        guard let snippets else { return [] }
+        let matches = QuickDraw.searchScored(snippets.quickDrawItems, query: query.text, limit: query.limit)
+        return matches.compactMap { item, score -> HUDSearchResult? in
+            if let path = item.imagePath {
+                guard let url = snippets.imageURL(path)?.standardizedFileURL else { return nil }
+                let fileName = (path as NSString).lastPathComponent
+                let subtitle = item.keyword.isEmpty ? fileName : "\(item.keyword) · \(fileName)"
+                let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? fileName : item.title
+                return HUDSearchResult(
+                    id: "image-\(item.id)",
+                    title: title,
+                    subtitle: subtitle,
+                    kind: "image",
+                    image: url.path(percentEncoded: false),
+                    symbol: "photo",
+                    action: "insert-snippet",
+                    args: ["id": item.id],
+                    score: score
+                )
+            } else {
+                let rawPreview: String
+                if let id = item.snippetID, let snippet = snippets.store.snippet(id: id) {
+                    rawPreview = SnippetSearch.preview(snippets.placeholders.expandForPreview(snippet.text))
+                } else if case .text(let p) = item.kind {
+                    rawPreview = p
+                } else {
+                    rawPreview = ""
+                }
+                let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? (rawPreview.isEmpty ? "Untitled snippet" : rawPreview)
+                    : item.title
+                let subtitle: String?
+                if !item.keyword.isEmpty && !rawPreview.isEmpty {
+                    subtitle = "\(item.keyword) · \(rawPreview)"
+                } else if !item.keyword.isEmpty {
+                    subtitle = item.keyword
+                } else {
+                    subtitle = rawPreview.isEmpty ? nil : rawPreview
+                }
+                return HUDSearchResult(
+                    id: "snippet-\(item.id)",
+                    title: title,
+                    subtitle: subtitle,
+                    kind: "snippet",
+                    symbol: "text.quote",
+                    action: "insert-snippet",
+                    args: ["id": item.id],
+                    score: score
+                )
+            }
+        }
     }
 
     func quit() { NSApp.terminate(nil) }

@@ -127,9 +127,18 @@ final class PanelController: NSObject, NSWindowDelegate {
         onStateChange?()
     }
 
-    func toggle() {
+    func toggle(_ transition: HUDPanelTransition = HUDPanelTransition()) {
         if mode == .parked { return unpark() }
-        isShown && panel.isKeyWindow ? hide() : show()
+        let shouldHide = transition.reason == .summon || transition == HUDPanelTransition()
+            ? (isShown && panel.isKeyWindow)
+            : isShown
+        if shouldHide {
+            var hideTransition = transition
+            if hideTransition.to == nil { hideTransition.to = transition.from }
+            hide(hideTransition)
+        } else {
+            show(transition)
+        }
     }
 
     // MARK: - Modes

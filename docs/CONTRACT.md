@@ -13,10 +13,14 @@ This page lists what Stash adds.
 
 - Manifest: `Sources/Stash/Resources/machud.json`: app `xyz.machud.stash`, socket `stash`, one
   panel `history` (`kind: hover`, `order: 2`, symbol `list.clipboard`, default 460x560, compact
-  640x104, capabilities `providesDrag` and `text-feed`, verbs `show hide toggle frame mode paste`,
-  settings schema `settings.json`), and the widget type `clips` (`kind: widget`, symbol
+  640x104, capabilities `providesDrag` and `text-feed`, verbs `show hide toggle frame mode paste copy copy-clip search list pin delete clear wheel insert-snippet open-snippets`,
+  settings schema `settings.json`), the widget type `clips` (`kind: widget`, symbol
   `doc.on.clipboard`, sizes `small` and `medium`, default `small`, several instances,
-  per-instance settings schema `clips.widget.json`). The widget has no dock button and no
+  per-instance settings schema `clips.widget.json`), `commands` (`toggle` with `⌃⌥V`, `wheel`
+  hold command with `⌃⌥G` and `palette: false`, `quick-draw`, `snippets`, `paste-latest`, and
+  `clear-history` with `confirm: true`), and `"search": {"title": "Snippets & Quick Draw"}`.
+  Shortcuts are registered through `HUDCommandHotKeys` so MacHUD hosts them while running and
+  Stash falls back to its manifest defaults when standalone. The widget has no dock button and no
   `panel` verbs: `panel show id=clips` answers `no such panel`, and `state` lists only `history`.
 - Hover: `panel show from=<edge> anchor=x,y,w,h` slides the panel out of the dock (to the
   `panel frame` MacHUD assigned, else next to the anchor); `panel hide to=<edge>` slides it back
@@ -51,6 +55,10 @@ This page lists what Stash adds.
 | `action pin` | `index=`, `on=true/false` (optional; toggles by default) | pins or unpins; pinned clips are exempt from the history cap |
 | `action delete` | `index=` | removes the clip (and its blob) |
 | `action clear` | `all=1` (optional) | removes unpinned clips, or everything with `all=1` |
+| `action wheel` | `phase=press\|release` (for hold shortcut), or `query=` / `hide=1` | hold shortcut handler (`phase=press` opens in hold mode, repeated press is a no-op; `phase=release` acts/closes, release without press is a no-op) or click/search open/close |
+| `action insert-snippet` | `id=` (snippet id or `file:<path>`) | action shim for `snippets insert`, used by `search` results and commands |
+| `action open-snippets` | | opens the Snippets & Quick Draw Images window |
+| `search` | `q=` (optional), `limit=` (optional, 1-50) | returns matching text snippets and Quick Draw images (`{results: [...]}`) with absolute `image` paths and relevance `score` for MacHUD's search bar; opening a row runs `action insert-snippet id=<id>` |
 | `action show` / `hide` / `toggle` | | same as the panel verbs |
 | `feed` | `action=add text= source= title=?` `date=?` (ISO 8601) | HUDKit's `text-feed` capability (registered directly, like `sessions` for `agent-sessions`): records `text` as a history item tagged with `source` (a short label such as `Dictation`, shown with a small icon instead of an app name) rather than a pasteboard copy — the pasteboard is never touched, so the clipboard watcher never sees it. Searchable, pasteable, subject to the same cap as any clip. A `source` on `ignoredFeedSources` is accepted but not recorded (`id` comes back empty). Returns `{ok, id}` |
 | `widget` | `action=create\|update\|remove\|list\|sync\|edit\|reveal\|schema` | HUDKit's widget verb for the `clips` type: MacHUD owns the instance records and sends them (`sync` after every connect), Stash draws them. See [Widgets](#widgets) below and HUDKit's [contract](https://github.com/jamesrisberg/hudkit/blob/main/docs/CONTRACT.md#widgets) for the verb, instance and event shapes. |

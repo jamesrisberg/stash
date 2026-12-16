@@ -10,7 +10,7 @@
       "defaultSize": [460, 560],
       "compactSize": [640, 104],
       "capabilities": ["providesDrag", "text-feed"],
-      "verbs": ["show", "hide", "toggle", "frame", "mode", "paste"],
+      "verbs": ["show", "hide", "toggle", "frame", "mode", "paste", "copy", "copy-clip", "search", "list", "pin", "delete", "clear", "wheel", "insert-snippet", "open-snippets"],
       "settingsSchema": "settings.json",
       "kind": "hover",
       "order": 2
@@ -27,5 +27,57 @@
         "settingsSchema": "clips.widget.json"
       }
     }
-  ]
+  ],
+  "commands": [
+    {
+      "id": "toggle",
+      "title": "Show Stash",
+      "help": "Show or hide clipboard history.",
+      "panel": "history",
+      "hotkey": {"key": "v", "modifiers": ["control", "option"]},
+      "keywords": ["clipboard", "history", "clips"]
+    },
+    {
+      "id": "wheel",
+      "title": "Quick Draw",
+      "help": "Hold to open the Quick Draw wheel of favourite snippets and images.",
+      "action": "wheel",
+      "trigger": "hold",
+      "palette": false,
+      "hotkey": {"key": "g", "modifiers": ["control", "option"]}
+    },
+    {
+      "id": "quick-draw",
+      "title": "Open Quick Draw",
+      "help": "Open the Quick Draw wheel of favourite snippets and images.",
+      "action": "wheel",
+      "keywords": ["wheel", "snippets", "images", "memes", "gif"]
+    },
+    {
+      "id": "snippets",
+      "title": "Open Stash Snippets",
+      "help": "Manage text snippets and Quick Draw images.",
+      "action": "open-snippets",
+      "keywords": ["snippets", "images", "codename", "quick draw"]
+    },
+    {
+      "id": "paste-latest",
+      "title": "Paste Latest Clip",
+      "help": "Paste the most recent clipboard item into the frontmost app.",
+      "action": "paste",
+      "args": {"index": "1"},
+      "keywords": ["clipboard", "paste", "recent"]
+    },
+    {
+      "id": "clear-history",
+      "title": "Clear Clipboard History",
+      "help": "Remove all unpinned clips from Stash history.",
+      "action": "clear",
+      "confirm": true,
+      "keywords": ["clipboard", "empty", "erase", "history"]
+    }
+  ],
+  "search": {
+    "title": "Snippets & Quick Draw"
+  }
 }

@@ -22,10 +22,12 @@ final class SnippetsController: ObservableObject {
     /// MacHUD, whose search bar finds snippets by keyword: typing one there searches, it must
     /// not expand.
     static let machudBundleID = "com.jrisberg.machud"
+    /// termHUD, a persistent terminal panel where typing must never expand keywords.
+    static let termHUDBundleID = "xyz.machud.termhud"
     /// Apps where keywords never expand, beside the `ignoreList` setting: Stash itself (a
-    /// keyword typed into the Snippets editor) and MacHUD. For expansion only; clipboard
-    /// recording is unaffected.
-    static let expansionIgnored: Set<String> = [AppModel.bundleID, machudBundleID]
+    /// keyword typed into the Snippets editor), MacHUD and termHUD. For expansion only;
+    /// clipboard recording is unaffected.
+    static let expansionIgnored: Set<String> = [AppModel.bundleID, machudBundleID, termHUDBundleID]
 
     let store: SnippetStore
     let engine = SnippetExpansionEngine()

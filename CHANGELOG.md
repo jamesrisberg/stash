@@ -6,6 +6,11 @@ All notable changes to Stash are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-20
+
+### Fixed
+- Rebuilt against HUDKit 0.6.1: the windowed Stash Snippets panel now clamps to the display's `visibleFrame` and automatically re-fits across display changes and wake, and `HUDParking.restFrame` keeps oversized panels top-aligned so the drag bar stays reachable.
+
 ## [0.5.0] - 2026-12-16
 
 ### Added

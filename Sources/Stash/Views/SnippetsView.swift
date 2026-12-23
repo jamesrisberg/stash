@@ -219,7 +219,7 @@ struct SnippetsView: View {
             } else if snippets.expansionActive {
                 Label("Expanding keywords as you type, except in password fields and ignored apps.", systemImage: "keyboard.badge.ellipsis")
             } else {
-                Label("Keyword expansion needs Accessibility (menu bar icon > Grant Accessibility…).", systemImage: "exclamationmark.triangle")
+                Label("To expand keywords, enable Stash in \(Paster.permissionPlace).", systemImage: "exclamationmark.triangle")
             }
             Spacer(minLength: 8)
             if state.tab == .images {

@@ -51,7 +51,7 @@ final class SnippetsTests: XCTestCase {
         model = AppModel(directory: root, pasteboard: pasteboard)
         driver = FakeDriver()
         snippets = SnippetsController(model: model, driver: driver, alfredFolder: root.appending(path: "no-alfred"))
-        snippets.isTrusted = { [unowned self] in self.trusted }
+        snippets.accessibilityScope = { [unowned self] in self.trusted ? .systemWide : .none }
         snippets.canSimulatePaste = { [unowned self] in self.canPaste }
         snippets.schedule = { [unowned self] delay, work in self.driver.after(delay) { MainActor.assumeIsolated { work() } } }
         snippets.placeholders = SnippetPlaceholders(now: { Date(timeIntervalSince1970: 1_791_731_045) },
@@ -123,12 +123,33 @@ final class SnippetsTests: XCTestCase {
         XCTAssertTrue(model.clips.isEmpty, "an inserted snippet is not recorded as a clip")
     }
 
+    func testExpansionReportsHowFarThePermissionReaches() {
+        for (scope, trusted, hint) in [(HUDAccessibility.Scope.none, false, "to expand keywords"),
+                                       (.selectedApps, true, "limits Stash"), (.systemWide, true, nil)] {
+            snippets.accessibilityScope = { scope }
+            let reply = cli("expansion", "on")
+            XCTAssertEqual(reply["accessibility"] as? Bool, trusted)
+            XCTAssertEqual(reply["accessibilityScope"] as? String, scope.rawValue)
+            if let hint {
+                let text = reply["hint"] as? String ?? ""
+                XCTAssertTrue(text.contains(hint) && text.contains(HUDAccessibility.paneName), text)
+            } else {
+                XCTAssertNil(reply["hint"])
+            }
+        }
+    }
+
+    func testAPermissionWithoutARunningTapIsReported() {
+        XCTAssertNotNil(SnippetsController.expansionHint(scope: .systemWide, tapActive: false))
+        XCTAssertNil(SnippetsController.expansionHint(scope: .systemWide, tapActive: true))
+    }
+
     func testInsertWithoutAccessibilityCopiesOnly() throws {
         trusted = false
         let reply = cli("insert", "id=sig")
         XCTAssertEqual(reply["ok"] as? Bool, true)
         XCTAssertEqual(reply["pasted"] as? Bool, false)
-        XCTAssertEqual(reply["hint"] as? String, "grant Accessibility to Stash to paste; copied only")
+        XCTAssertEqual(reply["hint"] as? String, "enable Stash in Privacy & Security › \(HUDAccessibility.paneName) to paste; copied only")
         XCTAssertEqual(pasteboard.string(forType: .string), "Kind regards,\nA. Tester")
         XCTAssertTrue(driver.log.isEmpty, "nothing is typed or pasted")
         XCTAssertNil(model.watcher.poll(), "Stash's own copy is not recorded")

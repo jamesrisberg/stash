@@ -69,10 +69,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // A wheel pick or a typed codename that cannot paste asks for Accessibility (once a launch).
         var askedForAccessibility = false
         snippets.onAccessibilityMissing = { [weak self] in
-            self?.model.flash("Grant Stash Accessibility to paste (menu bar icon > Grant Accessibility…)", seconds: 8)
+            self?.model.flash("To paste, enable Stash in \(Paster.permissionPlace)", seconds: 8)
             guard !askedForAccessibility, !AppEnvironment.isIsolated else { return }
             askedForAccessibility = true
-            Paster.requestAccess()
+            HUDAccessibility.requestTrust()
         }
         if demo {
             DemoSnippets.seed(snippets)
@@ -225,7 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         guard Paster.isTrusted else {
-            model.flash("Copied. Grant Accessibility (menu bar icon) to paste automatically.", seconds: 6)
+            model.flash("Copied. To paste automatically, enable Stash in \(Paster.permissionPlace)", seconds: 6)
             return
         }
         let target = panel.previousApp
@@ -243,7 +243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             r["hint"] = "private pasteboard in use; copied only"
         } else if !Paster.isTrusted {
             r["pasted"] = false
-            r["hint"] = "grant Accessibility to Stash to paste; copied only"
+            r["hint"] = "enable Stash in \(Paster.permissionPlace) to paste; copied only"
         } else {
             if panel.isShown { panel.hide() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { Paster.postCommandV() }
@@ -283,7 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         expand.tag = Tag.snippetExpansion.rawValue
         menu.addItem(expand)
         menu.addItem(NSMenuItem(title: "Import Snippets from Alfred", action: #selector(importAlfredSnippets), keyEquivalent: ""))
-        let ax = NSMenuItem(title: "Grant Accessibility…", action: #selector(grantAccessibility), keyEquivalent: "")
+        let ax = NSMenuItem(title: "Open \(HUDAccessibility.paneName)…", action: #selector(openPermission), keyEquivalent: "")
         ax.tag = Tag.accessibility.rawValue
         menu.addItem(ax)
         menu.addItem(.separator())
@@ -302,7 +302,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case .pause: item.state = model.isPaused ? .on : .off
             case .pasteOnEnter: item.state = model.settings.pasteOnEnter ? .on : .off
             case .snippetExpansion: item.state = model.settings.snippetExpansion ? .on : .off
-            case .accessibility: item.isHidden = Paster.isTrusted
+            case .accessibility: item.isHidden = HUDAccessibility.Scope.current == .systemWide
             case nil: break
             }
             if item.action == #selector(togglePanel) { item.title = panel.isVisible ? "Hide Stash" : "Show Stash" }
@@ -343,9 +343,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return window
     }
 
-    @objc private func grantAccessibility() {
-        Paster.requestAccess()
-        if !Paster.isTrusted { Paster.openSettings() }
+    @objc private func openPermission() {
+        if !HUDAccessibility.usesSettingsForRequests { HUDAccessibility.requestTrust() }
+        HUDAccessibility.openSettings()
     }
     @objc private func clearHistory() { model.clear(keepPinned: true) }
     @objc private func revealData() {

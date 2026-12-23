@@ -50,7 +50,8 @@ final class SnippetsController: ObservableObject {
     /// Whether the key tap is running (expansion is on and Accessibility granted).
     @Published private(set) var expansionActive = false
 
-    var isTrusted: () -> Bool = { Paster.isTrusted }
+    var accessibilityScope: () -> HUDAccessibility.Scope = { .current }
+    private func isTrusted() -> Bool { accessibilityScope() != .none }
     var canSimulatePaste: () -> Bool
     var isElectronFrontmost: () -> Bool = { SystemSnippetDriver.isElectron(NSWorkspace.shared.frontmostApplication) }
     var schedule: (TimeInterval, @escaping @MainActor @Sendable () -> Void) -> Void = { delay, work in
@@ -533,7 +534,7 @@ final class SnippetsController: ObservableObject {
             payload = p
         }
         let hint: String? = !canSimulatePaste() ? "private pasteboard in use; copied only"
-            : !isTrusted() ? "grant Accessibility to Stash to paste; copied only" : nil
+            : !isTrusted() ? "enable Stash in \(Paster.permissionPlace) to paste; copied only" : nil
         if let hint {
             switch payload {
             case .text(let text): ClipReader.write(text: text, to: model.pasteboard)
@@ -564,6 +565,15 @@ final class SnippetsController: ObservableObject {
                 "skipped": result.batch.skippedFiles, "unknownPlaceholders": result.batch.unknownPlaceholders]
     }
 
+    /// What keeps keywords from expanding everywhere, or nil. `tapActive` is nil when nothing
+    /// watches the keyboard (tests).
+    static func expansionHint(scope: HUDAccessibility.Scope, tapActive: Bool?) -> String? {
+        if scope == .none { return "enable Stash in \(Paster.permissionPlace) to expand keywords" }
+        if tapActive == false { return "macOS is not letting Stash watch typing; quit and reopen Stash" }
+        if scope == .selectedApps { return "macOS limits Stash to the apps chosen in \(Paster.permissionPlace)" }
+        return nil
+    }
+
     /// `expansion` reports; `expansion on|off` (or `state=`/`enabled=`) switches and saves it.
     private func expansion(_ args: [String: String]) throws -> [String: Any] {
         let known: Set<String> = ["_", "action", "expansion", "state", "enabled", "on", "off"]
@@ -576,9 +586,10 @@ final class SnippetsController: ObservableObject {
             try setExpansion(on)
         }
         let on = model.settings.snippetExpansion
+        let scope = accessibilityScope()
         var reply: [String: Any] = ["ok": true, "expansion": on ? "on" : "off", "active": on && (tap?.isActive ?? false),
-                                    "accessibility": isTrusted()]
-        if on, !isTrusted() { reply["hint"] = "grant Accessibility to Stash to expand keywords" }
+                                    "accessibility": scope != .none, "accessibilityScope": scope.rawValue]
+        if on { reply["hint"] = Self.expansionHint(scope: scope, tapActive: tap?.isActive) }
         return reply
     }
 }

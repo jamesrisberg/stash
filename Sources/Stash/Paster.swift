@@ -1,24 +1,16 @@
 import AppKit
 import ApplicationServices
 import Carbon
+import HUDKit
 
-/// Simulated ⌘V into the frontmost app. Needs Accessibility (System Settings > Privacy &
-/// Security > Accessibility); without it Stash only copies.
+/// Simulated ⌘V into the frontmost app. Needs the permission `HUDAccessibility` covers; without
+/// it Stash only copies.
 @MainActor
 enum Paster {
-    static var isTrusted: Bool { AXIsProcessTrusted() }
+    static var isTrusted: Bool { HUDAccessibility.isTrusted }
 
-    /// Shows the system prompt that adds Stash to the Accessibility list.
-    static func requestAccess() {
-        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
-    }
-
-    static func openSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
-        }
-    }
+    /// Where to give Stash the permission, for hints: "Privacy & Security › <pane>".
+    static var permissionPlace: String { "Privacy & Security › \(HUDAccessibility.paneName)" }
 
     /// Posts ⌘V. Returns false when not permitted. `tag` goes in the events'
     /// `eventSourceUserData`, so Stash's own key tap can tell them from the user's typing.

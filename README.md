@@ -47,13 +47,17 @@ the `stash` command onto your PATH and launches it.
   with the button in the corner or the menu bar menu.
 
 The menu bar icon's menu has Show Stash, Compact Strip, Snippets…, Quick Draw, Pause Recording, Enter Pastes
-into Previous App, Expand Snippet Keywords, Import Snippets from Alfred, Grant Accessibility…,
-Clear History (Keep Pinned), Reveal History Folder and Quit.
+into Previous App, Expand Snippet Keywords, Import Snippets from Alfred, Open System & App
+Protection Override… (until Stash has system-wide access), Clear History (Keep Pinned), Reveal History Folder and Quit.
 In the MacHUD dock, hover the button to see the panel. Stash takes no drops; its panel is a
 drag source (`providesDrag`).
 
-Pasting sends a simulated ⌘V, which needs Accessibility (menu bar icon > Grant
-Accessibility…). Without it, Stash copies the clip and shows a hint instead.
+Pasting sends a simulated ⌘V, which needs macOS's Accessibility permission. On macOS 27.3 it is
+in System Settings → Privacy & Security → **System & App Protection Override** (earlier: Device
+Control and Data Access, or Accessibility); the menu bar icon's menu opens it. Enable Stash there,
+using **+** to add it if it is missing. **Choose Apps** limits Stash to the apps you select; read
+[Apple's explanation](https://support.apple.com/en-us/149699) before choosing **Bypass System
+Protections**. Without the permission, Stash copies the clip and shows a hint instead.
 
 ## Snippets
 

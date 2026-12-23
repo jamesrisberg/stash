@@ -6,6 +6,13 @@ All notable changes to Stash are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- On macOS 27.3, Stash points to the right setting for pasting and snippet expansion: Privacy &
+  Security → System & App Protection Override. Its menu opens that pane, and the Snippets window
+  and hints name it.
+- `stash snippets expansion` reports how far the permission reaches (`accessibilityScope`: `none`,
+  `selectedApps` or `systemWide`) and says when macOS is not letting Stash watch typing.
+
 ## [0.5.1] - 2026-12-20
 
 ### Fixed

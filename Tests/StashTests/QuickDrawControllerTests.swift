@@ -28,7 +28,7 @@ final class QuickDrawControllerTests: XCTestCase {
         driver = SnippetsTests.FakeDriver()
         snippets = SnippetsController(model: model, driver: driver, alfredFolder: root.appending(path: "no-alfred"))
         snippets.watchesFolder = false
-        snippets.isTrusted = { [unowned self] in self.trusted }
+        snippets.accessibilityScope = { [unowned self] in self.trusted ? .systemWide : .none }
         snippets.canSimulatePaste = { true }
         snippets.schedule = { [unowned self] delay, work in self.driver.after(delay) { MainActor.assumeIsolated { work() } } }
         try snippets.store.upsert(Snippet(id: "sig", name: "Signature", keyword: "sig", text: "Kind regards", collection: "Mail"))

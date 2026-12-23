@@ -6,6 +6,8 @@ All notable changes to Stash are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-23
+
 ### Fixed
 - On macOS 27.3, Stash points to the right setting for pasting and snippet expansion: Privacy &
   Security → System & App Protection Override. Its menu opens that pane, and the Snippets window
